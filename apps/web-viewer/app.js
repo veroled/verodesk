@@ -340,6 +340,16 @@ function sendRemotePasteCombo(text) {
   }, text ? 90 : 0);
 }
 
+function focusRemoteCanvas() {
+  if (viewSession.classList.contains("hidden")) return;
+  if (pasteTrap && !viewOnlySession && !isCoarseTouchDevice()) {
+    pasteTrap.value = "";
+    pasteTrap.focus({ preventScroll: true });
+  } else {
+    stage.focus({ preventScroll: true });
+  }
+}
+
 function armPasteTrapForNativePaste() {
   if (!pasteTrap) return;
   if (pasteTrapFallbackTimer) {
@@ -347,19 +357,19 @@ function armPasteTrapForNativePaste() {
     pasteTrapFallbackTimer = null;
   }
   pasteTrap.value = "";
-  pasteTrap.focus({ preventScroll: true });
+  if (document.activeElement !== pasteTrap) {
+    pasteTrap.focus({ preventScroll: true });
+  }
   pasteTrapFallbackTimer = setTimeout(() => {
     pasteTrapFallbackTimer = null;
-    if (document.activeElement === pasteTrap) {
-      stage.focus({ preventScroll: true });
-    }
+    focusRemoteCanvas();
     const fallbackText = getFreshInPageClip();
     sendRemotePasteCombo(fallbackText);
     if (fallbackText) {
       flashClipboardButton("Incollato ✓", false);
       showSessionToast("Incollato sul PC remoto ✓", "ok");
     }
-  }, 140);
+  }, 150);
 }
 
 function setIgnitionStatus(text) {
@@ -438,7 +448,7 @@ function revealRemoteVideo() {
       videoOverlay.classList.remove("is-fading");
     }
   }, 200);
-  stage.focus();
+  focusRemoteCanvas();
 }
 
 function beginWaitingForFrame(statusText) {
@@ -890,7 +900,7 @@ async function startPeerConnection() {
       lastLocalClipSent = pendingInPage;
       sendControl({ type: "clipboard_set", text: pendingInPage });
     }
-    stage.focus();
+    focusRemoteCanvas();
   };
   dc.onmessage = (ev) => {
     try {
@@ -1202,27 +1212,32 @@ btnClipboard.addEventListener("click", async () => {
   if (pendingRemoteClipNeedsGesture && pendingRemoteClip) {
     const ok = await flushRemoteClipboardToLocal(true);
     if (ok) {
-      stage.focus();
+      focusRemoteCanvas();
       return;
     }
   }
-  try {
-    const text = await navigator.clipboard.readText();
-    if (text) {
-      sendControl({ type: "clipboard_set", text });
-      flashClipboardButton("Inviato ✓", false);
-      stage.focus();
-      return;
+  if (!isSafariBrowser && navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        sendControl({ type: "clipboard_set", text });
+        flashClipboardButton("Inviato ✓", false);
+        showSessionToast("Appunti inviati al PC remoto ✓", "ok");
+        focusRemoteCanvas();
+        return;
+      }
+    } catch {
+      // fallback manuale pulito
     }
-  } catch {
-    // Safari puo bloccare readText: fallback manuale pulito
   }
-  const manual = prompt("Incolla qui il testo da inviare agli appunti del PC remoto:");
+  const manual = prompt("Incolla qui (Cmd+V) il testo da inviare e incollare subito sul PC remoto:");
   if (manual) {
-    sendControl({ type: "clipboard_set", text: manual });
-    flashClipboardButton("Inviato ✓", false);
+    rememberInPageClipboard(manual);
+    sendRemotePasteCombo(manual);
+    flashClipboardButton("Incollato ✓", false);
+    showSessionToast("Testo incollato sul PC remoto ✓", "ok");
   }
-  stage.focus();
+  focusRemoteCanvas();
 });
 
 function showSessionToast(message, variant = "ok", actionLabel = "", actionFn = null) {
@@ -1603,14 +1618,15 @@ function formatFullDiagnosticReport() {
 
 function handleVeroLocalShortcut(ev) {
   if (viewSession.classList.contains("hidden") || ev.__veroLocalHandled) return false;
-  const tag = (document.activeElement?.tagName || "").toLowerCase();
-  if (tag === "input" || tag === "textarea") return false;
+  const activeEl = document.activeElement;
+  const tag = (activeEl?.tagName || "").toLowerCase();
+  if (activeEl !== pasteTrap && (tag === "input" || tag === "textarea" || tag === "select")) return false;
 
   if (snipActive && ev.code === "Escape") {
     ev.preventDefault();
     ev.__veroLocalHandled = true;
     exitSnipMode();
-    stage.focus();
+    focusRemoteCanvas();
     return true;
   }
 
@@ -1665,13 +1681,13 @@ function handleVeroLocalShortcut(ev) {
 
 btnScreenshot?.addEventListener("click", () => {
   captureRemoteScreenshot(null);
-  stage.focus();
+  focusRemoteCanvas();
 });
 
 btnSnip?.addEventListener("click", () => {
   if (snipActive) {
     exitSnipMode();
-    stage.focus();
+    focusRemoteCanvas();
   } else {
     enterSnipMode();
   }
@@ -1714,12 +1730,12 @@ snipOverlay?.addEventListener("pointerup", (ev) => {
   const cY1 = Math.max(snipStartClient.y, ev.clientY);
   exitSnipMode();
   if (cX1 - cX0 < 12 || cY1 - cY0 < 12) {
-    stage.focus();
+    focusRemoteCanvas();
     return;
   }
   const box = getRenderedVideoBox();
   if (!box) {
-    stage.focus();
+    focusRemoteCanvas();
     return;
   }
   const x0 = Math.min(1, Math.max(0, (cX0 - box.left) / box.width));
@@ -1727,11 +1743,11 @@ snipOverlay?.addEventListener("pointerup", (ev) => {
   const x1 = Math.min(1, Math.max(0, (cX1 - box.left) / box.width));
   const y1 = Math.min(1, Math.max(0, (cY1 - box.top) / box.height));
   if (x1 - x0 < 0.01 || y1 - y0 < 0.01) {
-    stage.focus();
+    focusRemoteCanvas();
     return;
   }
   captureRemoteScreenshot({ x0, y0, x1, y1 });
-  stage.focus();
+  focusRemoteCanvas();
 });
 
 btnHealth.addEventListener("click", () => {
@@ -1747,7 +1763,7 @@ btnHealth.addEventListener("click", () => {
 
 btnCloseHealth.addEventListener("click", () => {
   healthDrawer.classList.add("hidden");
-  stage.focus();
+  focusRemoteCanvas();
 });
 
 document.querySelectorAll(".ev-filter-btn").forEach((btn) => {
@@ -1803,7 +1819,7 @@ qualitySelect.addEventListener("change", () => {
   const label = qualitySelect.options[qualitySelect.selectedIndex]?.text || qualitySelect.value;
   sendControl({ type: "quality", preset: qualitySelect.value });
   beginWaitingForFrame(`Ottimizzazione flusso · ${label}…`);
-  stage.focus();
+  focusRemoteCanvas();
 });
 
 remoteVideo.addEventListener("loadeddata", () => {
@@ -1843,7 +1859,7 @@ remoteVideo.addEventListener("pointerdown", (ev) => {
     flushRemoteClipboardToLocal(false);
   }
   ev.preventDefault();
-  stage.focus();
+  focusRemoteCanvas();
   const pt = mapPointerToVideo(ev);
   if (!pt) return;
   lastTouchClickPt = pt;
@@ -1880,12 +1896,23 @@ remoteVideo.addEventListener("wheel", (ev) => {
   sendControl({ type: "mouse_wheel", deltaX: ev.deltaX, deltaY: ev.deltaY });
 }, { passive: false });
 
-// Al ritorno del focus sulla finestra VeroDesk, sincronizza subito gli appunti locali verso il PC remoto
+// Al ritorno del focus sulla finestra VeroDesk, riprendi subito il focus su pasteTrap cosi' Cmd+V funziona immediatamente anche senza cliccare lo schermo!
 window.addEventListener("focus", () => {
   syncLocalClipboardToRemote(false);
+  if (viewSession.classList.contains("hidden")) return;
+  if (wolGuideModal && !wolGuideModal.classList.contains("hidden")) return;
+  const activeEl = document.activeElement;
+  const tag = (activeEl?.tagName || "").toLowerCase();
+  if (activeEl !== pasteTrap && (tag === "input" || tag === "textarea" || tag === "select")) return;
+  focusRemoteCanvas();
 });
 
-// Trappola editabile invisibile: rende l'evento nativo "paste" 100% affidabile anche su Safari e Chrome (zero bollone "Incolla")
+// Mantieni sempre vuoto pasteTrap (sicurezza anti-accumulo IME)
+pasteTrap?.addEventListener("input", () => {
+  pasteTrap.value = "";
+});
+
+// Trappola editabile invisibile: con focus persistente su pasteTrap, Safari e Chrome abilitano sempre nativamente Edit->Incolla e Cmd+V (zero bollone "Incolla")
 pasteTrap?.addEventListener("paste", (ev) => {
   if (pasteTrapFallbackTimer) {
     clearTimeout(pasteTrapFallbackTimer);
@@ -1895,7 +1922,7 @@ pasteTrap?.addEventListener("paste", (ev) => {
   ev.stopPropagation();
   const text = ev.clipboardData?.getData("text/plain") || "";
   pasteTrap.value = "";
-  stage.focus({ preventScroll: true });
+  focusRemoteCanvas();
   if (viewSession.classList.contains("hidden") || viewOnlySession) return;
   if (text) {
     sendRemotePasteCombo(text);
@@ -1906,12 +1933,13 @@ pasteTrap?.addEventListener("paste", (ev) => {
   }
 });
 
-// Intercetta l'evento nativo browser "paste" (Cmd+V su Mac, Ctrl+V su Windows): funziona su Safari e Chrome senza popup permessi!
+// Intercetta l'evento nativo browser "paste" anche se il focus fosse su document/body durante una sessione attiva
 window.addEventListener("paste", (ev) => {
   if (viewSession.classList.contains("hidden") || viewOnlySession) return;
   if (ev.target === pasteTrap) return;
-  const tag = (document.activeElement?.tagName || "").toLowerCase();
-  if (tag === "input" || tag === "textarea") return;
+  const activeEl = document.activeElement;
+  const tag = (activeEl?.tagName || "").toLowerCase();
+  if (activeEl !== pasteTrap && (tag === "input" || tag === "textarea")) return;
 
   ev.preventDefault();
   const text = ev.clipboardData?.getData("text/plain") || "";
@@ -1923,6 +1951,7 @@ window.addEventListener("paste", (ev) => {
     // Se negli appunti locali non c'e' testo (es. immagine o appunti gia remoti), invia comunque il tasto incolla remoto
     sendRemotePasteCombo(getFreshInPageClip());
   }
+  focusRemoteCanvas();
 });
 
 stage.addEventListener("keydown", (ev) => {
