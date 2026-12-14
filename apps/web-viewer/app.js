@@ -2104,7 +2104,7 @@ function renderDeviceCards(list) {
       const btnWol = document.createElement("button");
       btnWol.type = "button";
       btnWol.className = "btn-wol";
-      btnWol.textContent = d.mac ? "⚡ Accendi PC (WoL)" : "Configura WoL";
+      btnWol.textContent = d.mac ? "Accendi PC (WoL)" : "Configura WoL";
       btnWol.addEventListener("click", async () => {
         if (!d.mac) {
           openWolGuideModal(d.wolStatus || null, d.name);
@@ -2184,7 +2184,7 @@ function renderDeviceCards(list) {
 
     const btnDel = document.createElement("button");
     btnDel.type = "button";
-    btnDel.className = "btn-auth";
+    btnDel.className = "btn-ghost-danger";
     btnDel.textContent = "Rimuovi";
     btnDel.addEventListener("click", async () => {
       if (isAccountLoggedIn) {
@@ -2375,18 +2375,28 @@ btnLogout?.addEventListener("click", async () => {
 });
 
 signalingInput.value = defaultSignalingUrl();
-fetch("/api/info")
-  .then((r) => (r.ok ? r.json() : null))
-  .then((info) => {
-    if (!info) return;
-    serverModeBadge.textContent = `Locale · ${info.width}×${info.height} · ${info.encoder} @ ${info.fps} fps`;
-    if (info.pinRequired) {
-      pinInput.placeholder = "Richiesto dall'host";
-    }
-  })
-  .catch(() => {
-    serverModeBadge.textContent = "desk.verotek.io · HTTPS P2P";
-  });
+const isLocalHostOrigin =
+  location.hostname === "localhost" ||
+  location.hostname === "127.0.0.1" ||
+  /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname) ||
+  Boolean(location.port);
+
+if (isLocalHostOrigin) {
+  fetch("/api/info")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((info) => {
+      if (!info) return;
+      serverModeBadge.textContent = `Locale · ${info.width}×${info.height} · ${info.encoder} @ ${info.fps} fps`;
+      if (info.pinRequired) {
+        pinInput.placeholder = "Richiesto dall'host";
+      }
+    })
+    .catch(() => {
+      serverModeBadge.textContent = "desk.verotek.io · HTTPS P2P";
+    });
+} else {
+  serverModeBadge.textContent = "desk.verotek.io · HTTPS P2P";
+}
 
 document.querySelectorAll("[data-sponsor]").forEach((el) => {
   el.addEventListener("click", () => {

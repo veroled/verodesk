@@ -18,7 +18,7 @@ const DICT = {
     devicesEyebrow: "Accesso rapido 1-clic",
     devicesTitle: "I miei dispositivi",
     refreshDevices: "Aggiorna stato",
-    addDeviceSummary: "+ Aggiungi o modifica un dispositivo (ID e password personalizzata)",
+    addDeviceSummary: "+ Aggiungi o modifica un dispositivo (ID, password e MAC WoL)",
     saveBtn: "Salva",
     tabControl: "Controlla un PC",
     tabAssist: "Ricevi assistenza",
