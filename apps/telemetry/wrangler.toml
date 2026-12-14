@@ -1,0 +1,12 @@
+name = "veroled-telemetry"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+routes = [
+  { pattern = "telemetry.veroled.com", custom_domain = true }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "veroled-telemetry-db"
+database_id = "295f3256-19ea-4944-9dc2-fcf8ab1f9b1a"

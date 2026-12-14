@@ -1,0 +1,2 @@
+ALTER TABLE devices ADD COLUMN pin_enc TEXT NOT NULL DEFAULT '';
+

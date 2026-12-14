@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy &amp; Supporto — VeroDesk</title>
+  <meta name="description" content="Informativa sulla privacy, protezione dei dati GDPR e supporto tecnico per VeroDesk (Web, iOS, iPadOS, macOS e Windows) di VEROLED S.R.L." />
+  <link rel="canonical" href="https://desk.verotek.io/privacy/" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0c0e;
+      --surface: #14161a;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f5f6f8;
+      --muted: #9aa2b1;
+      --accent: #0a84ff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.65 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 36px 20px 72px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 24px;
+      margin-bottom: 28px;
+      border-bottom: 1px solid var(--border);
+    }
+    header img { height: 22px; display: block; }
+    header a {
+      color: var(--text);
+      text-decoration: none;
+      font-size: 13px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.02em; }
+    .meta { color: var(--muted); font-size: 13px; margin: 0 0 28px; }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    h2 { font-size: 17px; margin: 0 0 10px; }
+    p, li { color: #d5dae2; margin: 0 0 10px; }
+    ul { padding-left: 20px; margin: 0 0 8px; }
+    a.link { color: var(--accent); text-decoration: none; }
+    a.link:hover { text-decoration: underline; }
+    footer {
+      margin-top: 32px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a href="/" style="border:0;background:transparent;padding:0;" aria-label="VeroDesk Home">
+        <img src="/assets/verodesk-logo-white.svg" alt="VERODESK" />
+      </a>
+      <a href="/">Torna a VeroDesk</a>
+    </header>
+
+    <h1>Informativa sulla Privacy e Supporto</h1>
+    <p class="meta">Ultimo aggiornamento: 13 dicembre 2026 · Servizio gestito da VEROLED S.R.L.</p>
+
+    <section>
+      <h2>1. Titolare del trattamento</h2>
+      <p>
+        <strong>VEROLED S.R.L.</strong><br />
+        Sede legale: Via Provinciale Santa Maria a Cubito 475, 80145 Napoli (NA), Italia<br />
+        P.IVA: 10604231216 · Email: <a class="link" href="mailto:info@veroled.it">info@veroled.it</a> · Telefono: +39 081 1802 5300
+      </p>
+    </section>
+
+    <section>
+      <h2>2. Crittografia P2P e flusso video/input</h2>
+      <p>
+        Le sessioni di controllo remoto VeroDesk (Web, iOS, iPadOS, macOS e Windows) utilizzano <strong>WebRTC peer-to-peer cifrato end-to-end (DTLS / SRTP)</strong>.
+      </p>
+      <ul>
+        <li>I fotogrammi dello schermo, i movimenti del mouse, i tasti e gli appunti scambiati durante la sessione viaggiano cifrati direttamente tra il tuo dispositivo e il PC remoto.</li>
+        <li>Il server di signaling gestisce esclusivamente l'abbinamento iniziale tramite codice a 9 cifre e non riceve, decifra o archivia mai i contenuti video o di input.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Account opzionale (Accedi con Apple / Google) e Rubrica cifrata</h2>
+      <p>
+        Puoi usare VeroDesk anche senza registrarti (i dispositivi salvati in locale restano nel Portachiavi / Keychain del tuo dispositivo). Se scegli di accedere con <strong>Apple</strong> o <strong>Google</strong> per sincronizzare i tuoi PC tra più dispositivi, archiviamo su database Cloudflare D1 esclusivamente:
+      </p>
+      <ul>
+        <li>Identificativo univoco del provider (<code>sub</code>), nome visualizzato ed email forniti da Apple o Google.</li>
+        <li>Elenco dei tuoi dispositivi salvati (nome, ID VeroDesk a 9 cifre, sistema operativo) con password/PIN cifrati a riposo tramite <strong>AES-256-GCM</strong>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>4. Eliminazione immediata dell'account</h2>
+      <p>
+        Puoi eliminare definitivamente il tuo account e tutti i dispositivi sincronizzati in qualsiasi momento direttamente dall'app iOS/iPadOS toccando <strong>Elimina account</strong> nella scheda account (oppure richiedendolo via email a <a class="link" href="mailto:info@veroled.it">info@veroled.it</a>). La cancellazione rimuove immediatamente il record utente e la rubrica associata dal database.
+      </p>
+    </section>
+
+    <section>
+      <h2>5. Telemetria tecnica zero-cookie</h2>
+      <p>
+        VeroDesk raccoglie solo contatori tecnici aggregati di utilizzo (es. avvio app, download pacchetti) senza cookie di profilazione, senza tracciamento pubblicitario (<code>NSPrivacyTracking = false</code>), senza <code>IDFA</code> e senza salvare indirizzi IP degli utenti.
+      </p>
+    </section>
+
+    <section id="supporto">
+      <h2>6. Supporto tecnico e contatti</h2>
+      <p>
+        Per assistenza sull'app iOS/iPadOS, macOS, Windows o Web Viewer, segnalazioni bug o richieste GDPR scrivi a
+        <a class="link" href="mailto:info@veroled.it">info@veroled.it</a> oppure chiama il <strong>+39 081 1802 5300</strong>.
+      </p>
+    </section>
+
+    <footer>
+      © 2026 VEROLED S.R.L. · P.IVA 10604231216 · VeroDesk (<a class="link" href="https://desk.verotek.io/">desk.verotek.io</a>)
+    </footer>
+  </div>
+</body>
+</html>

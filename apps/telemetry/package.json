@@ -1,0 +1,14 @@
+{
+  "name": "veroled-telemetry",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test src/telemetry.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250101.0",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.0.0"
+  }
+}

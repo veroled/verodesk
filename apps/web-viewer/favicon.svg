@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect width="256" height="256" rx="56" fill="#000000"/>
+  <g fill="#ffffff" transform="translate(65.7, 54.4) scale(1.11)">
+    <polygon fill-rule="evenodd" points="0 1.12 35.37 93.56 42.67 74.48 15.16 1.12 0 1.12"/>
+    <polygon fill-rule="evenodd" points="97.5 1.12 49.03 129.31 50.15 132.11 62.5 132.11 112.47 1.12 97.5 1.12"/>
+
+  </g>
+</svg>

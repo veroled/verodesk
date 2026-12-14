@@ -1,0 +1,1545 @@
+import { initCinemaAdPlayer } from "./ad-player.js";
+import { initAssistHost } from "./assist-host.js";
+import { initI18n } from "./i18n.js";
+
+initI18n();
+
+const viewHome = document.getElementById("viewHome");
+const viewSession = document.getElementById("viewSession");
+const viewSummary = document.getElementById("viewSummary");
+
+const connectForm = document.getElementById("connectForm");
+const codeInput = document.getElementById("codeInput");
+const pinInput = document.getElementById("pinInput");
+const signalingInput = document.getElementById("signalingInput");
+const connectBtn = document.getElementById("connectBtn");
+const statusBox = document.getElementById("statusBox");
+const serverModeBadge = document.getElementById("serverModeBadge");
+const accountLoggedOut = document.getElementById("accountLoggedOut");
+const accountLoggedIn = document.getElementById("accountLoggedIn");
+const userBadge = document.getElementById("userBadge");
+const btnLogout = document.getElementById("btnLogout");
+const authNotice = document.getElementById("authNotice");
+const devicesSection = document.getElementById("devicesSection");
+const devicesEyebrow = document.getElementById("devicesEyebrow");
+const devicesTitle = document.getElementById("devicesTitle");
+const devicesList = document.getElementById("devicesList");
+const btnRefreshDevices = document.getElementById("btnRefreshDevices");
+const addDeviceDetails = document.getElementById("addDeviceDetails");
+const addDeviceForm = document.getElementById("addDeviceForm");
+const devNameInput = document.getElementById("devNameInput");
+const devCodeInput = document.getElementById("devCodeInput");
+const devPinInput = document.getElementById("devPinInput");
+const devOsInput = document.getElementById("devOsInput");
+const rememberCheck = document.getElementById("rememberCheck");
+
+const remoteVideo = document.getElementById("remoteVideo");
+const stage = document.getElementById("stage");
+const videoOverlay = document.getElementById("videoOverlay");
+const videoOverlayText = document.getElementById("videoOverlayText");
+const overlayRetryRow = document.getElementById("overlayRetryRow");
+const btnOverlayRetry = document.getElementById("btnOverlayRetry");
+const btnOverlayCancel = document.getElementById("btnOverlayCancel");
+const hudHostName = document.getElementById("hudHostName");
+const hudCode = document.getElementById("hudCode");
+const hudRes = document.getElementById("hudRes");
+const hudFps = document.getElementById("hudFps");
+const hudRtt = document.getElementById("hudRtt");
+
+const btnHealth = document.getElementById("btnHealth");
+const hudHealthDot = document.getElementById("hudHealthDot");
+const hudCpuMini = document.getElementById("hudCpuMini");
+const healthDrawer = document.getElementById("healthDrawer");
+const btnCloseHealth = document.getElementById("btnCloseHealth");
+const hHostTitle = document.getElementById("hHostTitle");
+const hOverallBadge = document.getElementById("hOverallBadge");
+const hCpuPct = document.getElementById("hCpuPct");
+const hCpuBar = document.getElementById("hCpuBar");
+const hCpuSub = document.getElementById("hCpuSub");
+const hRamText = document.getElementById("hRamText");
+const hRamBar = document.getElementById("hRamBar");
+const hRamSub = document.getElementById("hRamSub");
+const hDiskCount = document.getElementById("hDiskCount");
+const hDiskList = document.getElementById("hDiskList");
+const hGpu = document.getElementById("hGpu");
+const hOs = document.getElementById("hOs");
+const hUptime = document.getElementById("hUptime");
+const hIps = document.getElementById("hIps");
+
+const qualitySelect = document.getElementById("qualitySelect");
+const btnPrivacyScreen = document.getElementById("btnPrivacyScreen");
+const btnClipboard = document.getElementById("btnClipboard");
+const btnFullscreen = document.getElementById("btnFullscreen");
+const btnDisconnect = document.getElementById("btnDisconnect");
+const btnReconnect = document.getElementById("btnReconnect");
+const btnBackHome = document.getElementById("btnBackHome");
+
+const sumCode = document.getElementById("sumCode");
+const sumDuration = document.getElementById("sumDuration");
+const sumRtt = document.getElementById("sumRtt");
+
+let ws = null;
+let pc = null;
+let dc = null;
+let dcMouse = null;
+let hasRemoteDescription = false;
+let pendingRemoteIce = [];
+let statsTimer = null;
+let sessionStart = 0;
+let rttSamples = [];
+let lastCode = "";
+let lastPin = "";
+let cinemaAd = null;
+let assistHost = null;
+let currentUserName = "";
+let viewOnlySession = false;
+let waitingForVideoFrame = false;
+let baselineDecodedFrames = 0;
+let lastDecodedFrames = 0;
+let lastPacketsReceived = 0;
+let remoteHostHasNewProtocol = false;
+let lastCaptureDetail = "";
+let stallTimer = null;
+let autoKickTimer = null;
+let autoFallbackTimer = null;
+
+// Appunti bidirezionali e traduzione scorciatoie cross-OS (Mac <-> Windows)
+const isLocalMac = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+let remoteOS = ""; // "darwin" | "windows" | "linux" | ""
+let pendingRemoteClip = "";
+let pendingRemoteClipNeedsGesture = false;
+let clipFlashTimer = null;
+let privacyScreenActive = false;
+
+let memoryViewerId = "";
+
+function getOrCreateViewerId() {
+  const key = "verodesk_viewer_id_v1";
+  const valid = (v) => Boolean(v && /^vw_[a-zA-Z0-9_-]{12,48}$/.test(v));
+  try {
+    const existing = localStorage.getItem(key);
+    if (valid(existing)) {
+      memoryViewerId = existing;
+      return existing;
+    }
+  } catch {
+    // localStorage non disponibile (es. navigazione privata)
+  }
+  try {
+    const sessExisting = sessionStorage.getItem(key);
+    if (valid(sessExisting)) {
+      memoryViewerId = sessExisting;
+      return sessExisting;
+    }
+  } catch {
+    // ignore
+  }
+  if (valid(memoryViewerId)) return memoryViewerId;
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const id = "vw_" + Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  memoryViewerId = id;
+  try {
+    localStorage.setItem(key, id);
+  } catch {
+    try {
+      sessionStorage.setItem(key, id);
+    } catch {
+      // keep in memoryViewerId
+    }
+  }
+  return id;
+}
+
+function inferLocalViewerLabel() {
+  const ua = navigator.userAgent || "";
+  if (/iPhone|iPad/i.test(ua)) return "iPhone / iPad";
+  if (/Android/i.test(ua)) return "Android";
+  if (/Macintosh|Mac OS X/i.test(ua)) return "Browser su Mac";
+  if (/Windows/i.test(ua)) return "Browser su Windows";
+  return "Operatore remoto";
+}
+let macMetaHeld = false;
+let macMetaUsedForShortcut = false;
+
+const CROSS_OS_SHORTCUT_KEYS = new Set([
+  "KeyC", "KeyX", "KeyA", "KeyZ", "KeyY", "KeyF", "KeyS", "KeyP", "KeyR", "KeyT", "KeyW", "KeyL",
+]);
+
+function inferRemoteOS(rawOs, encoder, hostName) {
+  const s = `${rawOs || ""} ${encoder || ""} ${hostName || ""}`.toLowerCase();
+  if (s.includes("darwin") || s.includes("mac") || s.includes("videotoolbox")) return "darwin";
+  if (s.includes("windows") || s.includes("amf") || s.includes("nvenc") || s.includes("qsv")) return "windows";
+  if (s.includes("linux")) return "linux";
+  return "";
+}
+
+function flashClipboardButton(label, keepActive = false) {
+  if (!btnClipboard) return;
+  if (clipFlashTimer) {
+    clearTimeout(clipFlashTimer);
+    clipFlashTimer = null;
+  }
+  btnClipboard.textContent = label;
+  btnClipboard.classList.toggle("has-clip", keepActive);
+  if (!keepActive) {
+    clipFlashTimer = setTimeout(() => {
+      if (pendingRemoteClipNeedsGesture) {
+        btnClipboard.textContent = "Copia da PC";
+        btnClipboard.classList.add("has-clip");
+      } else {
+        btnClipboard.textContent = "Appunti";
+        btnClipboard.classList.remove("has-clip");
+      }
+    }, 1800);
+  }
+}
+
+async function flushRemoteClipboardToLocal(showFlash = true) {
+  if (!pendingRemoteClip) return false;
+  try {
+    await navigator.clipboard.writeText(pendingRemoteClip);
+    pendingRemoteClipNeedsGesture = false;
+    if (showFlash) flashClipboardButton("Appunti ✓", false);
+    return true;
+  } catch {
+    pendingRemoteClipNeedsGesture = true;
+    flashClipboardButton("Copia da PC", true);
+    return false;
+  }
+}
+
+let lastLocalClipSent = "";
+
+async function syncLocalClipboardToRemote(force = false) {
+  if (viewSession.classList.contains("hidden") || viewOnlySession || !dc || dc.readyState !== "open") return false;
+  if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") return false;
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text) return false;
+    if (!force && (text === lastLocalClipSent || text === pendingRemoteClip)) return false;
+    lastLocalClipSent = text;
+    sendControl({ type: "clipboard_set", text });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function sendRemotePasteCombo(text) {
+  if (text) {
+    lastLocalClipSent = text;
+    sendControl({ type: "clipboard_set", text });
+  }
+  const pasteMod = remoteOS === "darwin" ? "MetaLeft" : "ControlLeft";
+  setTimeout(() => {
+    sendControl({ type: "key_down", code: pasteMod });
+    sendControl({ type: "key_down", code: "KeyV" });
+    sendControl({ type: "key_up", code: "KeyV" });
+    sendControl({ type: "key_up", code: pasteMod });
+  }, text ? 60 : 0);
+}
+
+function setIgnitionStatus(text) {
+  if (videoOverlayText && text) videoOverlayText.textContent = text;
+  videoOverlay.classList.remove("hidden", "is-fading");
+}
+
+function clearStallTimer() {
+  if (stallTimer) {
+    clearTimeout(stallTimer);
+    stallTimer = null;
+  }
+  if (autoKickTimer) {
+    clearTimeout(autoKickTimer);
+    autoKickTimer = null;
+  }
+  if (autoFallbackTimer) {
+    clearTimeout(autoFallbackTimer);
+    autoFallbackTimer = null;
+  }
+}
+
+function armStallTimer(label) {
+  clearStallTimer();
+  if (overlayRetryRow) overlayRetryRow.classList.add("hidden");
+
+  // Auto-recovery 1 (t+3.5s): riavvia l'encoder sull'host automaticamente (funziona anche su host gia installati)
+  autoKickTimer = setTimeout(() => {
+    if (!waitingForVideoFrame || viewOnlySession) return;
+    if (dc && dc.readyState === "open") {
+      setIgnitionStatus("Riavvio flusso video sull'host…");
+      sendControl({ type: "quality", preset: qualitySelect?.value || "balanced" });
+    }
+  }, 3500);
+
+  // Auto-recovery 2 (t+7s): prova profilo leggero 30 fps / 3M per sbloccare GPU/encoder
+  autoFallbackTimer = setTimeout(() => {
+    if (!waitingForVideoFrame || viewOnlySession) return;
+    if (dc && dc.readyState === "open") {
+      setIgnitionStatus("Passaggio a profilo leggero 30 fps…");
+      sendControl({ type: "quality", preset: "light" });
+    }
+  }, 7000);
+
+  // Diagnosi onesta + pulsanti (t+11s)
+  stallTimer = setTimeout(() => {
+    if (!waitingForVideoFrame) return;
+    if (label) {
+      setIgnitionStatus(label);
+    } else if (lastCaptureDetail) {
+      setIgnitionStatus(`Errore cattura sull'host: ${lastCaptureDetail}`);
+    } else if (lastPacketsReceived === 0 && !remoteHostHasNewProtocol) {
+      setIgnitionStatus(
+        "Il PC remoto usa un vecchio VeroDesk Host (0 pacchetti video). Aggiornalo in PowerShell con: irm https://desk.verotek.io/update-win.ps1 | iex"
+      );
+    } else if (lastPacketsReceived === 0) {
+      setIgnitionStatus(
+        "Host online, ma 0 pacchetti video ricevuti. Verifica che lo schermo remoto non sia bloccato o spento."
+      );
+    } else {
+      setIgnitionStatus("Flusso ricevuto, in attesa di keyframe H.264 dall'host. Premi Riprova.");
+    }
+    if (overlayRetryRow) overlayRetryRow.classList.remove("hidden");
+  }, 11000);
+}
+
+function revealRemoteVideo() {
+  if (!waitingForVideoFrame) return;
+  waitingForVideoFrame = false;
+  clearStallTimer();
+  if (overlayRetryRow) overlayRetryRow.classList.add("hidden");
+  videoOverlay.classList.add("is-fading");
+  setTimeout(() => {
+    if (!waitingForVideoFrame) {
+      videoOverlay.classList.add("hidden");
+      videoOverlay.classList.remove("is-fading");
+    }
+  }, 200);
+  stage.focus();
+}
+
+function beginWaitingForFrame(statusText) {
+  waitingForVideoFrame = true;
+  baselineDecodedFrames = lastDecodedFrames;
+  setIgnitionStatus(statusText || "Connessione sicura in corso…");
+  armStallTimer();
+  if (typeof remoteVideo.requestVideoFrameCallback === "function") {
+    remoteVideo.requestVideoFrameCallback(() => {
+      if (remoteVideo.videoWidth > 0) revealRemoteVideo();
+    });
+  }
+}
+
+function trackVero(event, meta = {}) {
+  try {
+    if (typeof window.veroTrack === "function") {
+      window.veroTrack(event, meta);
+    }
+  } catch {
+    // ignore telemetry errors
+  }
+}
+
+function defaultSignalingUrl() {
+  const proto = location.protocol === "https:" ? "wss:" : "ws:";
+  return `${proto}//${location.host}/ws`;
+}
+
+function normalizeCode(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  return digits.length === 9 ? digits : null;
+}
+
+function formatCode(digits) {
+  const clean = String(digits || "").replace(/\D/g, "").slice(0, 9);
+  if (clean.length <= 3) return clean;
+  if (clean.length <= 6) return `${clean.slice(0, 3)}-${clean.slice(3)}`;
+  return `${clean.slice(0, 3)}-${clean.slice(3, 6)}-${clean.slice(6)}`;
+}
+
+function setStatus(text, kind = "") {
+  statusBox.textContent = text;
+  statusBox.className = `status-box ${kind}`.trim();
+}
+
+function showView(name) {
+  viewHome.classList.toggle("hidden", name !== "home");
+  viewSession.classList.toggle("hidden", name !== "session");
+  viewSummary.classList.toggle("hidden", name !== "summary");
+  if (cinemaAd) {
+    if (name === "home") cinemaAd.resume();
+    else cinemaAd.pause();
+  }
+}
+
+function sendControl(payload) {
+  if (dc && dc.readyState === "open") {
+    dc.send(JSON.stringify(payload));
+  }
+}
+
+function sendMouseFast(payload) {
+  if (dcMouse && dcMouse.readyState === "open") {
+    dcMouse.send(JSON.stringify(payload));
+  } else {
+    sendControl(payload);
+  }
+}
+
+// Calcola coordinate (0..1, 0..1) esatte rispetto all'area effettiva del video (object-fit: contain).
+function mapPointerToVideo(ev) {
+  const rect = remoteVideo.getBoundingClientRect();
+  const vw = remoteVideo.videoWidth || rect.width;
+  const vh = remoteVideo.videoHeight || rect.height;
+  if (!rect.width || !rect.height || !vw || !vh) return null;
+
+  const videoAspect = vw / vh;
+  const boxAspect = rect.width / rect.height;
+  let renderW = rect.width;
+  let renderH = rect.height;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  if (videoAspect > boxAspect) {
+    renderH = rect.width / videoAspect;
+    offsetY = (rect.height - renderH) / 2;
+  } else {
+    renderW = rect.height * videoAspect;
+    offsetX = (rect.width - renderW) / 2;
+  }
+
+  const x = (ev.clientX - rect.left - offsetX) / renderW;
+  const y = (ev.clientY - rect.top - offsetY) / renderH;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+  return { x, y };
+}
+
+function formatDuration(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = String(Math.floor(totalSec / 60)).padStart(2, "0");
+  const s = String(totalSec % 60).padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+function formatUptime(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}g ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m`;
+}
+
+function statusLabel(st) {
+  if (st === "critical") return "Critico";
+  if (st === "warn") return "Attenzione";
+  return "Ottimo";
+}
+
+function metricLevel(pct) {
+  if (pct >= 92) return "critical";
+  if (pct >= 80) return "warn";
+  return "ok";
+}
+
+function renderHealth(h) {
+  const st = h.status || "ok";
+  hudHealthDot.className = `health-dot ${st}`;
+  hudCpuMini.textContent = `${Math.round(h.cpuPercent || 0)}%`;
+
+  hHostTitle.textContent = h.hostName || "PC Remoto";
+  hOverallBadge.textContent = statusLabel(st);
+  hOverallBadge.className = `health-badge ${st}`;
+
+  const cpuPct = Math.min(100, Math.max(0, Number(h.cpuPercent || 0)));
+  hCpuPct.textContent = `${cpuPct.toFixed(1)}%`;
+  hCpuBar.style.width = `${cpuPct}%`;
+  hCpuBar.className = `meter-fill ${metricLevel(cpuPct)}`;
+  hCpuSub.textContent = `${h.cpuModel || "CPU"} · ${h.cpuCores || "--"} thread`;
+
+  const ramPct = Math.min(100, Math.max(0, Number(h.ramPercent || 0)));
+  if (h.ramTotalGB > 0 && h.ramUsedGB > 0) {
+    hRamText.textContent = `${h.ramUsedGB.toFixed(1)} / ${h.ramTotalGB.toFixed(1)} GB`;
+    hRamSub.textContent = `${ramPct.toFixed(1)}% in uso`;
+  } else if (h.ramTotalGB > 0) {
+    hRamText.textContent = `${h.ramTotalGB.toFixed(1)} GB totali`;
+    hRamSub.textContent = "Utilizzo dettagliato non esposto";
+  } else {
+    hRamText.textContent = "n/d";
+    hRamSub.textContent = "";
+  }
+  hRamBar.style.width = `${ramPct}%`;
+  hRamBar.className = `meter-fill ${metricLevel(ramPct)}`;
+
+  const disks = Array.isArray(h.disks) ? h.disks : [];
+  hDiskCount.textContent = `${disks.length} volumi`;
+  hDiskList.innerHTML = "";
+  disks.forEach((d) => {
+    const row = document.createElement("div");
+    const top = document.createElement("div");
+    top.className = "disk-row-top";
+    const left = document.createElement("strong");
+    left.textContent = d.mount;
+    const right = document.createElement("span");
+    right.className = "mono";
+    right.textContent = `${Number(d.freeGB).toFixed(1)} GB liberi / ${Number(d.totalGB).toFixed(0)} GB`;
+    top.append(left, right);
+
+    const meter = document.createElement("div");
+    meter.className = "meter";
+    const fill = document.createElement("div");
+    fill.className = `meter-fill ${d.status || "ok"}`;
+    fill.style.width = `${Math.min(100, Math.max(0, Number(d.usedPercent || 0)))}%`;
+    meter.appendChild(fill);
+
+    row.append(top, meter);
+    hDiskList.appendChild(row);
+  });
+
+  hGpu.textContent = h.gpuName || "--";
+  hOs.textContent = h.os || "--";
+  hUptime.textContent = formatUptime(h.uptimeSec);
+  hIps.textContent = Array.isArray(h.lanIPs) && h.lanIPs.length ? h.lanIPs.join(", ") : "--";
+}
+
+function teardown(showSummaryScreen = false, reason = "") {
+  healthDrawer.classList.add("hidden");
+  waitingForVideoFrame = false;
+  viewOnlySession = false;
+  remoteOS = "";
+  pendingRemoteClip = "";
+  pendingRemoteClipNeedsGesture = false;
+  lastLocalClipSent = "";
+  macMetaHeld = false;
+  macMetaUsedForShortcut = false;
+  if (btnClipboard) {
+    btnClipboard.textContent = "Appunti";
+    btnClipboard.classList.remove("has-clip");
+  }
+  privacyScreenActive = false;
+  if (btnPrivacyScreen) {
+    btnPrivacyScreen.textContent = "Schermo privacy";
+    btnPrivacyScreen.classList.remove("privacy-on");
+  }
+  lastDecodedFrames = 0;
+  baselineDecodedFrames = 0;
+  lastPacketsReceived = 0;
+  remoteHostHasNewProtocol = false;
+  lastCaptureDetail = "";
+  clearStallTimer();
+  if (overlayRetryRow) overlayRetryRow.classList.add("hidden");
+  if (statsTimer) {
+    clearInterval(statsTimer);
+    statsTimer = null;
+  }
+  if (ws) {
+    try {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "bye" }));
+      }
+      ws.close();
+    } catch {
+      // ignore
+    }
+    ws = null;
+  }
+  if (dcMouse) {
+    try { dcMouse.close(); } catch { /* ignore */ }
+    dcMouse = null;
+  }
+  if (dc) {
+    try { dc.close(); } catch { /* ignore */ }
+    dc = null;
+  }
+  if (pc) {
+    try { pc.close(); } catch { /* ignore */ }
+    pc = null;
+  }
+  hasRemoteDescription = false;
+  pendingRemoteIce = [];
+  remoteVideo.srcObject = null;
+  connectBtn.disabled = false;
+
+  if (showSummaryScreen) {
+    const durSec = sessionStart ? Math.max(0, Math.floor((Date.now() - sessionStart) / 1000)) : 0;
+    sumCode.textContent = formatCode(lastCode);
+    sumDuration.textContent = sessionStart ? formatDuration(Date.now() - sessionStart) : "00:00";
+    if (rttSamples.length) {
+      const avg = Math.round(rttSamples.reduce((a, b) => a + b, 0) / rttSamples.length);
+      sumRtt.textContent = `${avg} ms`;
+    } else {
+      sumRtt.textContent = "-- ms";
+    }
+    showView("summary");
+    trackVero("session_end", { durationSec: durSec });
+    trackVero("sponsor_impression", { campaign: "vc7-core", slot: "summary" });
+  } else {
+    showView("home");
+    if (reason) setStatus(reason, "error");
+  }
+}
+
+const DEFAULT_ICE_SERVERS = [
+  { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] },
+];
+
+async function resolveIceServers() {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const res = await fetch("/api/ice-servers", { cache: "no-store", signal: controller.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data?.iceServers) && data.iceServers.length > 0) {
+        return data.iceServers;
+      }
+    }
+  } catch {
+    // Fallback immediato STUN pubblico (anche in modalita' LAN locale)
+  }
+  return DEFAULT_ICE_SERVERS;
+}
+
+async function startPeerConnection() {
+  hasRemoteDescription = false;
+  pendingRemoteIce = [];
+  const iceServers = await resolveIceServers();
+  pc = new RTCPeerConnection({ iceServers });
+
+  pc.addTransceiver("video", { direction: "recvonly" });
+
+  dc = pc.createDataChannel("control", { ordered: true });
+  dcMouse = pc.createDataChannel("mouse", { ordered: false, maxRetransmits: 0 });
+  dc.onopen = () => {
+    if (waitingForVideoFrame) {
+      setIgnitionStatus("Canale cifrato pronto · Avvio video…");
+    }
+    stage.focus();
+  };
+  dc.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (!msg) return;
+      if (msg.type === "health") {
+        if (!remoteOS && msg.os) {
+          remoteOS = inferRemoteOS(msg.os, "", msg.hostName);
+        }
+        renderHealth(msg);
+      } else if (msg.type === "clipboard_update" && typeof msg.text === "string" && msg.text.length > 0) {
+        pendingRemoteClip = msg.text;
+        flushRemoteClipboardToLocal(true);
+      } else if (msg.type === "privacy_status") {
+        privacyScreenActive = Boolean(msg.enabled);
+        if (btnPrivacyScreen) {
+          btnPrivacyScreen.classList.toggle("privacy-on", privacyScreenActive);
+          if (msg.supported === false && !privacyScreenActive) {
+            btnPrivacyScreen.textContent = "Privacy n/d";
+            setTimeout(() => {
+              if (btnPrivacyScreen && !privacyScreenActive) btnPrivacyScreen.textContent = "Schermo privacy";
+            }, 2200);
+          } else {
+            btnPrivacyScreen.textContent = privacyScreenActive ? "Privacy ON" : "Schermo privacy";
+          }
+        }
+      } else if (msg.type === "capture_status") {
+        if (msg.state === "streaming") {
+          lastCaptureDetail = "";
+        } else if (msg.detail) {
+          lastCaptureDetail = `${msg.encoder || ""}/${msg.input || ""}: ${msg.detail}`.replace(/^\/:\s*/, "");
+          if (waitingForVideoFrame) {
+            setIgnitionStatus(`Cambio modalità cattura (${msg.encoder || "auto"})…`);
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  pc.ontrack = (ev) => {
+    if (ev.receiver) {
+      if ("playoutDelayHint" in ev.receiver) {
+        ev.receiver.playoutDelayHint = 0;
+      }
+      if ("jitterBufferTarget" in ev.receiver) {
+        ev.receiver.jitterBufferTarget = 0;
+      }
+    }
+    remoteVideo.muted = true;
+    remoteVideo.playsInline = true;
+    remoteVideo.autoplay = true;
+    if (ev.streams && ev.streams[0]) {
+      remoteVideo.srcObject = ev.streams[0];
+    } else {
+      const stream = new MediaStream([ev.track]);
+      remoteVideo.srcObject = stream;
+    }
+    remoteVideo.play().catch(() => {});
+    if (waitingForVideoFrame) {
+      setIgnitionStatus("Avvio flusso video…");
+      if (typeof remoteVideo.requestVideoFrameCallback === "function") {
+        remoteVideo.requestVideoFrameCallback(() => {
+          if (remoteVideo.videoWidth > 0) revealRemoteVideo();
+        });
+      }
+    }
+    sessionStart = Date.now();
+    trackVero("session_start", { role: "viewer" });
+    trackVero("sponsor_impression", { campaign: "vc7-core", slot: "session-bar" });
+    rttSamples = [];
+  };
+
+  pc.onicecandidate = (ev) => {
+    if (ev.candidate && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "ice", candidate: ev.candidate.toJSON() }));
+    }
+  };
+
+  pc.onconnectionstatechange = () => {
+    const st = pc?.connectionState;
+    if (st === "connecting" && waitingForVideoFrame) {
+      setIgnitionStatus("Connessione cifrata P2P…");
+    } else if (st === "connected" && waitingForVideoFrame) {
+      setIgnitionStatus("Canale sicuro stabilito · Avvio video…");
+    } else if (st === "failed" || st === "disconnected" || st === "closed") {
+      teardown(sessionStart > 0, "Connessione P2P interrotta.");
+    }
+  };
+
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  ws.send(JSON.stringify({ type: "offer", sdp: offer.sdp }));
+
+  statsTimer = setInterval(async () => {
+    if (!pc) return;
+    try {
+      const stats = await pc.getStats();
+      stats.forEach((rep) => {
+        if (rep.type === "inbound-rtp" && rep.kind === "video") {
+          if (typeof rep.packetsReceived === "number") {
+            lastPacketsReceived = rep.packetsReceived;
+          }
+          if (rep.frameWidth && rep.frameHeight) {
+            hudRes.textContent = `${rep.frameWidth}×${rep.frameHeight}`;
+          }
+          if (typeof rep.framesPerSecond === "number") {
+            hudFps.textContent = `${Math.round(rep.framesPerSecond)} fps`;
+          }
+          if (typeof rep.framesDecoded === "number") {
+            lastDecodedFrames = rep.framesDecoded;
+            if (waitingForVideoFrame && rep.framesDecoded > baselineDecodedFrames && remoteVideo.videoWidth > 0) {
+              revealRemoteVideo();
+            }
+          }
+        }
+        if (rep.type === "candidate-pair" && rep.state === "succeeded" && typeof rep.currentRoundTripTime === "number") {
+          const ms = Math.round(rep.currentRoundTripTime * 1000);
+          hudRtt.textContent = `${ms} ms`;
+          rttSamples.push(ms);
+        }
+      });
+    } catch {
+      // ignore
+    }
+  }, 500);
+}
+
+function connect(codeDigits, pin) {
+  teardown(false);
+  lastCode = codeDigits;
+  lastPin = pin;
+  sessionStart = 0;
+
+  const baseWs = (signalingInput.value || "").trim() || defaultSignalingUrl();
+  const wsUrl = `${baseWs}?code=${codeDigits}&role=viewer`;
+
+  connectBtn.disabled = true;
+  setStatus("Connessione al signaling in corso...");
+
+  ws = new WebSocket(wsUrl);
+
+  ws.onopen = () => {
+    setStatus("In attesa dell'host...");
+  };
+
+  ws.onmessage = async (ev) => {
+    let msg;
+    try {
+      msg = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+
+    switch (msg.type) {
+      case "host_offline":
+        teardown(false, "Nessun PC online con questo ID VeroDesk.");
+        break;
+      case "peer_ready":
+      case "peer_joined": {
+        const displayViewer = currentUserName || inferLocalViewerLabel();
+        ws.send(
+          JSON.stringify({
+            type: "auth",
+            pin,
+            viewerId: getOrCreateViewerId(),
+            viewerName: displayViewer,
+            requesterName: displayViewer,
+            requesterAuthenticated: isAccountLoggedIn,
+          })
+        );
+        break;
+      }
+      case "auth_pending":
+        hudHostName.textContent = "In attesa consenso";
+        hudCode.textContent = formatCode(codeDigits);
+        waitingForVideoFrame = true;
+        setIgnitionStatus(msg.reason || "In attesa che l'utente autorizzi la connessione…");
+        clearStallTimer();
+        if (overlayRetryRow) overlayRetryRow.classList.add("hidden");
+        showView("session");
+        break;
+      case "auth_fail":
+        teardown(false, msg.reason || "PIN non corretto.");
+        break;
+      case "auth_ok":
+        viewOnlySession = msg.mode === "view_only";
+        remoteHostHasNewProtocol = Boolean(msg.os);
+        lastCaptureDetail = "";
+        remoteOS = inferRemoteOS(msg.os, msg.encoder, msg.hostName);
+        hudHostName.textContent = viewOnlySession
+          ? `${msg.hostName || "Schermo condiviso"} (Sola visione)`
+          : msg.accessibilityMissing
+            ? `${msg.hostName || "Mac"} · ⚠ Accessibilità macOS spenta`
+            : msg.hostName || "Windows PC";
+        hudCode.textContent = formatCode(codeDigits);
+        if (msg.width && msg.height) {
+          hudRes.textContent = `${msg.width}×${msg.height}`;
+        }
+        const shouldSaveDesktop = rememberCheck && rememberCheck.checked && !viewOnlySession;
+        const shouldSaveClientAuthorized = viewOnlySession && msg.allowSave === true;
+        if (shouldSaveDesktop || shouldSaveClientAuthorized) {
+          saveQuickAccessDevice({
+            code: codeDigits,
+            name: msg.hostName || `${viewOnlySession ? "Cliente" : "PC"} ${formatCode(codeDigits)}`,
+            pin,
+            os: viewOnlySession ? "Assistenza" : "",
+          });
+          if (shouldSaveClientAuthorized) {
+            hudHostName.textContent = `${msg.hostName || "Cliente"} · Salvato nel tuo account`;
+          }
+        }
+        waitingForVideoFrame = true;
+        baselineDecodedFrames = 0;
+        lastDecodedFrames = 0;
+        lastPacketsReceived = 0;
+        setIgnitionStatus(`${msg.hostName || "PC Remoto"} · Connessione cifrata P2P…`);
+        armStallTimer();
+        showView("session");
+        await startPeerConnection();
+        break;
+      case "answer":
+        if (pc && msg.sdp) {
+          await pc.setRemoteDescription({ type: "answer", sdp: msg.sdp });
+          hasRemoteDescription = true;
+          const queued = pendingRemoteIce;
+          pendingRemoteIce = [];
+          for (const cand of queued) {
+            try {
+              await pc.addIceCandidate(cand);
+            } catch {
+              // ignore
+            }
+          }
+        }
+        break;
+      case "ice":
+        if (pc && msg.candidate) {
+          if (hasRemoteDescription) {
+            try {
+              await pc.addIceCandidate(msg.candidate);
+            } catch {
+              // ignore
+            }
+          } else {
+            pendingRemoteIce.push(msg.candidate);
+          }
+        }
+        break;
+      case "peer_left":
+      case "bye":
+        teardown(sessionStart > 0, msg.reason || "L'host ha chiuso la sessione.");
+        break;
+    }
+  };
+
+  ws.onerror = () => {
+    teardown(false, "Impossibile raggiungere il server di signaling.");
+  };
+}
+
+// Eventi UI
+codeInput.addEventListener("input", () => {
+  codeInput.value = formatCode(codeInput.value);
+});
+
+connectForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const norm = normalizeCode(codeInput.value);
+  if (!norm) {
+    setStatus("Inserisci un codice VeroDesk valido a 9 cifre.", "error");
+    return;
+  }
+  connect(norm, pinInput.value);
+});
+
+if (btnPrivacyScreen) {
+  btnPrivacyScreen.addEventListener("click", () => {
+    if (!dc || dc.readyState !== "open" || viewOnlySession) return;
+    const next = !privacyScreenActive;
+    sendControl({ type: "privacy_screen", enabled: next });
+    btnPrivacyScreen.textContent = next ? "Attivazione…" : "Disattivazione…";
+  });
+}
+
+btnDisconnect.addEventListener("click", () => teardown(true));
+btnReconnect.addEventListener("click", () => {
+  if (lastCode) connect(lastCode, lastPin);
+});
+btnBackHome.addEventListener("click", () => showView("home"));
+
+btnFullscreen.addEventListener("click", () => {
+  if (!document.fullscreenElement) {
+    viewSession.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+});
+
+btnClipboard.addEventListener("click", async () => {
+  if (pendingRemoteClipNeedsGesture && pendingRemoteClip) {
+    const ok = await flushRemoteClipboardToLocal(true);
+    if (ok) {
+      stage.focus();
+      return;
+    }
+  }
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) {
+      sendControl({ type: "clipboard_set", text });
+      flashClipboardButton("Inviato ✓", false);
+      stage.focus();
+      return;
+    }
+  } catch {
+    // Safari puo bloccare readText: fallback manuale pulito
+  }
+  const manual = prompt("Incolla qui il testo da inviare agli appunti del PC remoto:");
+  if (manual) {
+    sendControl({ type: "clipboard_set", text: manual });
+    flashClipboardButton("Inviato ✓", false);
+  }
+  stage.focus();
+});
+
+btnHealth.addEventListener("click", () => {
+  healthDrawer.classList.toggle("hidden");
+});
+
+btnCloseHealth.addEventListener("click", () => {
+  healthDrawer.classList.add("hidden");
+  stage.focus();
+});
+
+qualitySelect.addEventListener("change", () => {
+  const label = qualitySelect.options[qualitySelect.selectedIndex]?.text || qualitySelect.value;
+  sendControl({ type: "quality", preset: qualitySelect.value });
+  beginWaitingForFrame(`Ottimizzazione flusso · ${label}…`);
+  stage.focus();
+});
+
+remoteVideo.addEventListener("loadeddata", () => {
+  if (waitingForVideoFrame && remoteVideo.videoWidth > 0) {
+    revealRemoteVideo();
+  }
+});
+
+remoteVideo.addEventListener("playing", () => {
+  if (waitingForVideoFrame && remoteVideo.videoWidth > 0) {
+    revealRemoteVideo();
+  }
+});
+
+btnOverlayRetry?.addEventListener("click", () => {
+  if (lastCode) connect(lastCode, lastPin);
+});
+
+btnOverlayCancel?.addEventListener("click", () => {
+  teardown(false);
+});
+
+// Eventi Mouse & Tastiera sull'area video remota
+let lastMoveTs = 0;
+remoteVideo.addEventListener("pointermove", (ev) => {
+  if (viewOnlySession) return;
+  const now = performance.now();
+  if (now - lastMoveTs < 8) return; // ~125 Hz ultra-reattivo
+  lastMoveTs = now;
+  const pt = mapPointerToVideo(ev);
+  if (pt) sendMouseFast({ type: "mouse_move", x: pt.x, y: pt.y });
+});
+
+remoteVideo.addEventListener("pointerdown", (ev) => {
+  if (viewOnlySession) return;
+  if (pendingRemoteClipNeedsGesture && pendingRemoteClip) {
+    flushRemoteClipboardToLocal(false);
+  }
+  ev.preventDefault();
+  stage.focus();
+  const pt = mapPointerToVideo(ev);
+  if (!pt) return;
+  // Su tasto destro (es. incolla in PowerShell Windows), sincronizza prima gli appunti locali verso il PC remoto
+  if (ev.button === 2) {
+    syncLocalClipboardToRemote(false).finally(() => {
+      sendControl({ type: "mouse_down", x: pt.x, y: pt.y, button: ev.button });
+    });
+    return;
+  }
+  sendControl({ type: "mouse_down", x: pt.x, y: pt.y, button: ev.button });
+});
+
+remoteVideo.addEventListener("pointerup", (ev) => {
+  if (viewOnlySession) return;
+  ev.preventDefault();
+  const pt = mapPointerToVideo(ev);
+  if (pt) sendControl({ type: "mouse_up", x: pt.x, y: pt.y, button: ev.button });
+});
+
+remoteVideo.addEventListener("contextmenu", (ev) => ev.preventDefault());
+
+remoteVideo.addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  sendControl({ type: "mouse_wheel", deltaX: ev.deltaX, deltaY: ev.deltaY });
+}, { passive: false });
+
+// Al ritorno del focus sulla finestra VeroDesk, sincronizza subito gli appunti locali verso il PC remoto
+window.addEventListener("focus", () => {
+  syncLocalClipboardToRemote(false);
+});
+
+// Intercetta l'evento nativo browser "paste" (Cmd+V su Mac, Ctrl+V su Windows): funziona su Safari e Chrome senza popup permessi!
+window.addEventListener("paste", (ev) => {
+  if (viewSession.classList.contains("hidden") || viewOnlySession) return;
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea") return;
+
+  ev.preventDefault();
+  const text = ev.clipboardData?.getData("text/plain") || "";
+  if (text) {
+    sendRemotePasteCombo(text);
+    flashClipboardButton("Incollato ✓", false);
+  } else {
+    // Se negli appunti locali non c'e' testo (es. immagine o appunti gia remoti), invia comunque il tasto incolla remoto
+    sendRemotePasteCombo("");
+  }
+});
+
+stage.addEventListener("keydown", (ev) => {
+  if (viewSession.classList.contains("hidden") || viewOnlySession) return;
+
+  if (pendingRemoteClipNeedsGesture && pendingRemoteClip) {
+    flushRemoteClipboardToLocal(false);
+  }
+
+  const macToWin = isLocalMac && remoteOS !== "darwin";
+  const winToMac = !isLocalMac && remoteOS === "darwin";
+
+  // 1. Incolla nativo (Cmd+V su Mac, Ctrl+V su Windows): lascia scattare l'evento browser "paste"
+  const isLocalPaste =
+    ev.code === "KeyV" &&
+    !ev.altKey &&
+    (isLocalMac ? ev.metaKey && !ev.ctrlKey : ev.ctrlKey && !ev.metaKey);
+  if (isLocalPaste) {
+    if (macToWin) macMetaUsedForShortcut = true;
+    // Rilascia eventuale ControlLeft inviato prima di KeyV
+    if (!isLocalMac) sendControl({ type: "key_up", code: "ControlLeft" });
+    return;
+  }
+
+  // 1b. Su Mac: anche se l'utente preme Ctrl+V (es. in PowerShell Windows), sincronizza prima gli appunti Mac -> Windows
+  if (isLocalMac && ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.code === "KeyV") {
+    ev.preventDefault();
+    sendControl({ type: "key_up", code: "ControlLeft" });
+    (async () => {
+      let text = "";
+      try {
+        text = (await navigator.clipboard.readText()) || "";
+      } catch {
+        // Safari puo bloccare readText: incolla comunque
+      }
+      sendRemotePasteCombo(text);
+      if (text) flashClipboardButton("Incollato ✓", false);
+    })();
+    return;
+  }
+
+  // 2. Su Mac che controlla Windows: intercetta Meta (Cmd) per tradurre Cmd+C/X/A/Z/Y/F/S -> Ctrl+... senza aprire Start/Copilot
+  if (macToWin && (ev.code === "MetaLeft" || ev.code === "MetaRight")) {
+    ev.preventDefault();
+    macMetaHeld = true;
+    macMetaUsedForShortcut = false;
+    return;
+  }
+
+  if (macToWin && ev.metaKey && !ev.ctrlKey && !ev.altKey && CROSS_OS_SHORTCUT_KEYS.has(ev.code)) {
+    ev.preventDefault();
+    macMetaUsedForShortcut = true;
+    sendControl({ type: "key_down", code: "ControlLeft" });
+    sendControl({ type: "key_down", code: ev.code });
+    sendControl({ type: "key_up", code: ev.code });
+    sendControl({ type: "key_up", code: "ControlLeft" });
+    if (ev.code === "KeyC" || ev.code === "KeyX") {
+      setTimeout(() => sendControl({ type: "clipboard_get" }), 140);
+    }
+    return;
+  }
+
+  // 3. Su Windows che controlla Mac: traduce Ctrl+C/X/A/Z/Y/F/S -> Cmd+...
+  if (winToMac && ev.ctrlKey && !ev.metaKey && !ev.altKey && CROSS_OS_SHORTCUT_KEYS.has(ev.code)) {
+    ev.preventDefault();
+    sendControl({ type: "key_up", code: "ControlLeft" });
+    sendControl({ type: "key_down", code: "MetaLeft" });
+    sendControl({ type: "key_down", code: ev.code });
+    sendControl({ type: "key_up", code: ev.code });
+    sendControl({ type: "key_up", code: "MetaLeft" });
+    if (ev.code === "KeyC" || ev.code === "KeyX") {
+      setTimeout(() => sendControl({ type: "clipboard_get" }), 140);
+    }
+    return;
+  }
+
+  ev.preventDefault();
+  sendControl({ type: "key_down", code: ev.code });
+
+  // Anche con Ctrl+C/X diretto (o Cmd+C/X su Mac->Mac), richiede subito gli appunti remoti aggiornati
+  if ((ev.code === "KeyC" || ev.code === "KeyX") && (ev.ctrlKey || ev.metaKey)) {
+    setTimeout(() => sendControl({ type: "clipboard_get" }), 140);
+  }
+});
+
+stage.addEventListener("keyup", (ev) => {
+  if (viewSession.classList.contains("hidden") || viewOnlySession) return;
+  const macToWin = isLocalMac && remoteOS !== "darwin";
+  if (macToWin && (ev.code === "MetaLeft" || ev.code === "MetaRight")) {
+    ev.preventDefault();
+    macMetaHeld = false;
+    macMetaUsedForShortcut = false;
+    return;
+  }
+  ev.preventDefault();
+  sendControl({ type: "key_up", code: ev.code });
+});
+
+// Inizializzazione automatica info locali + Account Google/Apple & Rubrica Dispositivi
+const AUTH_ERROR_MESSAGES = {
+  google_not_configured: "Accesso con Google pronto lato codice: mancano solo GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET sui secret Cloudflare del Worker.",
+  apple_not_configured: "Sign in with Apple pronto lato codice: manca solo APPLE_CLIENT_ID (Services ID Apple Developer) sui secret Cloudflare del Worker.",
+  invalid_state: "Sessione di accesso scaduta o non valida. Riprova ad accedere.",
+  google_token_failed: "Errore nello scambio token con Google. Riprova.",
+  apple_token_invalid: "Token Apple non valido o scaduto. Riprova.",
+};
+
+function showAuthNotice(msg) {
+  if (!msg) {
+    authNotice.classList.add("hidden");
+    authNotice.textContent = "";
+    return;
+  }
+  authNotice.textContent = msg;
+  authNotice.classList.remove("hidden");
+}
+
+const LOCAL_DEVICES_KEY = "verodesk_quick_devices_v1";
+let isAccountLoggedIn = false;
+
+function readLocalDevices() {
+  try {
+    const raw = localStorage.getItem(LOCAL_DEVICES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalDevices(list) {
+  try {
+    localStorage.setItem(LOCAL_DEVICES_KEY, JSON.stringify(list));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+async function saveQuickAccessDevice({ code, name, pin, os }) {
+  const norm = normalizeCode(code);
+  if (!norm) return;
+  const cleanName = String(name || `PC ${formatCode(norm)}`).trim().slice(0, 60);
+  const cleanPin = typeof pin === "string" ? pin.slice(0, 64) : "";
+  const cleanOs = String(os || "").trim().slice(0, 30);
+
+  if (isAccountLoggedIn) {
+    try {
+      await fetch("/api/devices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: norm,
+          name: cleanName,
+          pin: cleanPin,
+          os: cleanOs,
+          keepExistingPin: !cleanPin,
+        }),
+      });
+    } catch {
+      // ignore
+    }
+    return;
+  }
+
+  const list = readLocalDevices();
+  const idx = list.findIndex((d) => d.code === norm);
+  if (idx >= 0) {
+    const prev = list[idx];
+    list[idx] = {
+      ...prev,
+      name: prev.customName ? prev.name : cleanName,
+      pin: cleanPin || prev.pin || "",
+      os: cleanOs || prev.os || "",
+      updatedAt: Date.now(),
+    };
+  } else {
+    list.unshift({
+      id: `loc_${norm}`,
+      code: norm,
+      name: cleanName,
+      customName: false,
+      pin: cleanPin,
+      os: cleanOs,
+      updatedAt: Date.now(),
+    });
+  }
+  writeLocalDevices(list.slice(0, 20));
+}
+
+function renderDeviceCards(list) {
+  devicesList.innerHTML = "";
+  if (!list.length) {
+    const empty = document.createElement("p");
+    empty.className = "download-notice";
+    empty.textContent = "Nessun dispositivo salvato. Collegati una volta con la spunta \"Memorizza\" oppure aggiungi un PC qui sotto.";
+    devicesList.appendChild(empty);
+    return;
+  }
+  list.forEach((d) => {
+    const card = document.createElement("div");
+    card.className = "device-card";
+
+    const top = document.createElement("div");
+    top.className = "device-card-top";
+    const title = document.createElement("strong");
+    title.textContent = d.name;
+    const st = document.createElement("span");
+    st.className = "device-status";
+    const dot = document.createElement("span");
+    dot.className = `device-dot ${d.online ? "online" : ""}`;
+    st.append(dot, document.createTextNode(d.online ? "Online" : "Offline"));
+    top.append(title, st);
+
+    const meta = document.createElement("div");
+    meta.className = "device-meta mono";
+    meta.textContent = `${formatCode(d.code)}${d.os ? ` · ${d.os}` : ""}`;
+    if (d.pin || d.hasPin) {
+      const badge = document.createElement("span");
+      badge.className = "pin-saved-badge";
+      badge.textContent = "Password salvata";
+      meta.appendChild(badge);
+    }
+
+    const acts = document.createElement("div");
+    acts.className = "device-actions";
+
+    const btnConn = document.createElement("button");
+    btnConn.type = "button";
+    btnConn.className = "btn-primary";
+    btnConn.textContent = "Connetti";
+    btnConn.addEventListener("click", () => {
+      codeInput.value = formatCode(d.code);
+      pinInput.value = d.pin || "";
+      connect(d.code, d.pin || pinInput.value);
+    });
+
+    const btnEdit = document.createElement("button");
+    btnEdit.type = "button";
+    btnEdit.className = "btn-auth";
+    btnEdit.textContent = "Modifica";
+    btnEdit.addEventListener("click", () => {
+      devNameInput.value = d.name || "";
+      devCodeInput.value = formatCode(d.code);
+      devPinInput.value = d.pin || "";
+      if (d.os && (d.os === "Windows" || d.os === "macOS")) {
+        devOsInput.value = d.os;
+      }
+      addDeviceDetails.open = true;
+      devNameInput.focus();
+    });
+
+    const btnDel = document.createElement("button");
+    btnDel.type = "button";
+    btnDel.className = "btn-auth";
+    btnDel.textContent = "Rimuovi";
+    btnDel.addEventListener("click", async () => {
+      if (isAccountLoggedIn) {
+        await fetch(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" });
+      } else {
+        writeLocalDevices(readLocalDevices().filter((x) => x.code !== d.code));
+      }
+      await loadDevices();
+    });
+
+    acts.append(btnConn, btnEdit, btnDel);
+    card.append(top, meta, acts);
+    devicesList.appendChild(card);
+  });
+}
+
+async function loadDevices() {
+  try {
+    if (isAccountLoggedIn) {
+      const res = await fetch("/api/devices");
+      if (!res.ok) return;
+      const data = await res.json();
+      devicesEyebrow.textContent = "Account personale · Sincronizzato cifrato AES-256-GCM";
+      devicesTitle.textContent = "I miei dispositivi";
+      devicesSection.classList.remove("hidden");
+      renderDeviceCards(Array.isArray(data.devices) ? data.devices : []);
+      return;
+    }
+
+    const localList = readLocalDevices();
+    if (!localList.length) {
+      devicesSection.classList.add("hidden");
+      return;
+    }
+    let statusMap = {};
+    try {
+      const codesParam = localList.map((d) => d.code).join(",");
+      const stRes = await fetch(`/api/online?codes=${encodeURIComponent(codesParam)}`);
+      if (stRes.ok) {
+        const stJson = await stRes.json();
+        statusMap = stJson.status || {};
+      }
+    } catch {
+      // ignore
+    }
+    const enriched = localList.map((d) => ({
+      ...d,
+      hasPin: Boolean(d.pin),
+      online: Boolean(statusMap[d.code]),
+    }));
+    devicesEyebrow.textContent = "Accesso rapido 1-clic · Salvato su questo browser";
+    devicesTitle.textContent = "Accesso rapido";
+    devicesSection.classList.remove("hidden");
+    renderDeviceCards(enriched);
+  } catch {
+    // ignore
+  }
+}
+
+async function initAccount() {
+  const params = new URLSearchParams(location.search);
+  const authErr = params.get("auth_error");
+  if (authErr) {
+    showAuthNotice(AUTH_ERROR_MESSAGES[authErr] || "Accesso non riuscito. Riprova.");
+    history.replaceState({}, "", location.pathname);
+  }
+
+  try {
+    const res = await fetch("/api/me");
+    if (!res.ok) {
+      await loadDevices();
+      return;
+    }
+    const me = await res.json();
+    if (me.authenticated && me.user) {
+      isAccountLoggedIn = true;
+      currentUserName = me.user.name || me.user.email || "";
+      accountLoggedOut.classList.add("hidden");
+      accountLoggedIn.classList.remove("hidden");
+      userBadge.textContent = `${me.user.name || me.user.email} (${me.user.provider === "apple" ? "Apple" : "Google"})`;
+      await loadDevices();
+    } else {
+      isAccountLoggedIn = false;
+      accountLoggedOut.classList.remove("hidden");
+      accountLoggedIn.classList.add("hidden");
+      await loadDevices();
+    }
+  } catch {
+    accountLoggedOut.classList.add("hidden");
+    await loadDevices();
+  }
+}
+
+devCodeInput?.addEventListener("input", () => {
+  devCodeInput.value = formatCode(devCodeInput.value);
+});
+
+addDeviceForm?.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const norm = normalizeCode(devCodeInput.value);
+  if (!norm) {
+    showAuthNotice("Inserisci un ID VeroDesk valido a 9 cifre per salvare il dispositivo.");
+    return;
+  }
+  const cleanName = devNameInput.value.trim();
+  const cleanPin = devPinInput.value;
+  const cleanOs = devOsInput.value;
+
+  if (isAccountLoggedIn) {
+    const res = await fetch("/api/devices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: cleanName,
+        code: norm,
+        pin: cleanPin,
+        os: cleanOs,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      showAuthNotice(err.error || "Impossibile salvare il dispositivo.");
+      return;
+    }
+  } else {
+    const list = readLocalDevices();
+    const idx = list.findIndex((d) => d.code === norm);
+    const entry = {
+      id: `loc_${norm}`,
+      code: norm,
+      name: cleanName,
+      customName: true,
+      pin: cleanPin,
+      os: cleanOs,
+      updatedAt: Date.now(),
+    };
+    if (idx >= 0) list[idx] = entry;
+    else list.unshift(entry);
+    writeLocalDevices(list.slice(0, 20));
+  }
+
+  devNameInput.value = "";
+  devCodeInput.value = "";
+  devPinInput.value = "";
+  addDeviceDetails.open = false;
+  showAuthNotice("");
+  await loadDevices();
+});
+
+btnBackHome.addEventListener("click", () => {
+  showView("home");
+  loadDevices();
+});
+
+btnRefreshDevices?.addEventListener("click", () => loadDevices());
+
+btnLogout?.addEventListener("click", async () => {
+  await fetch("/api/logout", { method: "POST" });
+  location.reload();
+});
+
+signalingInput.value = defaultSignalingUrl();
+fetch("/api/info")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((info) => {
+    if (!info) return;
+    serverModeBadge.textContent = `Locale · ${info.width}×${info.height} · ${info.encoder} @ ${info.fps} fps`;
+    if (info.pinRequired) {
+      pinInput.placeholder = "Richiesto dall'host";
+    }
+  })
+  .catch(() => {
+    serverModeBadge.textContent = "desk.verotek.io · HTTPS P2P";
+  });
+
+document.querySelectorAll("[data-sponsor]").forEach((el) => {
+  el.addEventListener("click", () => {
+    trackVero("sponsor_click", {
+      campaign: el.getAttribute("data-sponsor") || "vc7-core",
+      slot: el.getAttribute("data-slot") || "home",
+    });
+  });
+});
+
+document.querySelectorAll("[data-download]").forEach((el) => {
+  el.addEventListener("click", () => {
+    trackVero("download_click", { target: el.getAttribute("data-download") || "unknown" });
+  });
+});
+
+cinemaAd = initCinemaAdPlayer({
+  container: document.getElementById("cinemaAdStage"),
+  summaryVideoEl: document.getElementById("summarySponsorVideo"),
+  track: trackVero,
+});
+
+assistHost = initAssistHost({
+  signalingInput,
+  defaultSignalingUrl,
+  track: trackVero,
+  getCurrentUserName: () => currentUserName,
+});
+
+const tabControl = document.getElementById("tabControl");
+const tabAssist = document.getElementById("tabAssist");
+const panelControl = document.getElementById("panelControl");
+const panelAssist = document.getElementById("panelAssist");
+
+function setHomeTab(mode) {
+  const isAssist = mode === "assist";
+  tabControl?.classList.toggle("is-active", !isAssist);
+  tabControl?.setAttribute("aria-selected", String(!isAssist));
+  tabAssist?.classList.toggle("is-active", isAssist);
+  tabAssist?.setAttribute("aria-selected", String(isAssist));
+  panelControl?.classList.toggle("hidden", isAssist);
+  panelAssist?.classList.toggle("hidden", !isAssist);
+  if (isAssist) assistHost?.ensureReady();
+}
+
+tabControl?.addEventListener("click", () => setHomeTab("control"));
+tabAssist?.addEventListener("click", () => setHomeTab("assist"));
+
+// Link invito ?assist=714920385 (e opzionale &pin=123456 da QR 1-scansione)
+const urlParams = new URLSearchParams(location.search);
+const assistParam = normalizeCode(urlParams.get("assist"));
+const assistPinParam = String(urlParams.get("pin") || "").replace(/\D/g, "").slice(0, 6);
+if (assistParam) {
+  setHomeTab("control");
+  codeInput.value = formatCode(assistParam);
+  rememberCheck.checked = false;
+  if (assistPinParam.length === 6) {
+    pinInput.value = assistPinParam;
+    // Rimuove subito il PIN dalla barra indirizzi/cronologia
+    history.replaceState({}, "", `/?assist=${assistParam}`);
+    setStatus(`Codice ${formatCode(assistParam)} e PIN precompilati da QR. Premi "Connetti al PC" per richiedere accesso.`, "ok");
+    connectBtn.focus();
+  } else {
+    pinInput.focus();
+    setStatus(`Codice assistenza ${formatCode(assistParam)} precompilato. Inserisci il PIN per richiedere accesso.`, "ok");
+  }
+}
+
+initAccount();
+

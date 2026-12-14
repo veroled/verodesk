@@ -1,0 +1,547 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		098DAC350D30DA546946EFFE /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66B157FE3AFE820A5F628AB9 /* SessionView.swift */; };
+		0F68C28DE22210BDC65C90C2 /* WebRTCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5646835F68D62DFF2A0E63A5 /* WebRTCClient.swift */; };
+		2D2673819F25080702E11EA8 /* AssistSharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370D5139D3C6F6B906156435 /* AssistSharedConfig.swift */; };
+		439ED5FBD5768242C2D546ED /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1EDECD4675DC840E2506638 /* L10n.swift */; };
+		444591467AD0CDDD63F4853F /* AssistHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D766DF46958F350F55C9010 /* AssistHostView.swift */; };
+		450E6C4D8AE5C0488C30D3DB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9C623DAC8CD33B6A36CED70A /* PrivacyInfo.xcprivacy */; };
+		519DFBC45F067BDA0C88494B /* VeroMarkShape.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531F0A37BB56A96291E2EC65 /* VeroMarkShape.swift */; };
+		6152AC8C733E0F3CEB31B111 /* ReplayKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 03954EBB55CFA2A9FF075828 /* ReplayKit.framework */; };
+		67E1E2B035F82936173257F1 /* VeroDeskApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 444EE8B197436B30E1591CF5 /* VeroDeskApp.swift */; };
+		6EB3854CC648A22912F4808F /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBAAF379FA6821CFB68B71F2 /* Models.swift */; };
+		778BB1D61D4D328BAEA82F5D /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 963886E18DAABAA31843FD36 /* WebRTC */; };
+		799C799E4173EBFCD0B06E92 /* AssistSharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370D5139D3C6F6B906156435 /* AssistSharedConfig.swift */; };
+		7A402D0D8557AF36CCC7A4F4 /* VeroDeskAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C0C02B0B87FA6CD43E919C5 /* VeroDeskAPI.swift */; };
+		8CE798897663ABED22E5C2C6 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7C3366F3109B6B978418B335 /* PrivacyInfo.xcprivacy */; };
+		9665702B6D2C80F66668C12F /* RemoteVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83A7341EE0C2B8FFDBC6FD90 /* RemoteVideoView.swift */; };
+		99C754CF75447D05B8CDA190 /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00601616B3A0CD16478A553E /* SampleHandler.swift */; };
+		C336C1D1151498C6B30F066F /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 685E519CED5642F109013AEF /* WebRTC */; };
+		CDB8E9ED1D14F883473EB09C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DD54013A397407431DFC1434 /* Assets.xcassets */; };
+		DB699031190826885A30EA28 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACDBC6D1BF2369FAEC72BA63 /* AppStore.swift */; };
+		FA1E3CA5C3788A61516549C2 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25A6CC1EA741AE8FBAC5B47C /* KeychainStore.swift */; };
+		FA90149C14F2A40A2E2154C8 /* HealthSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEDD0D10D32E354CD4DDE2B9 /* HealthSheetView.swift */; };
+		FC8D9FBCAC6DCB87AE9A3A05 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAFE47F7EB47078BB9D71AD2 /* HomeView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		00601616B3A0CD16478A553E /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
+		03954EBB55CFA2A9FF075828 /* ReplayKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ReplayKit.framework; path = System/Library/Frameworks/ReplayKit.framework; sourceTree = SDKROOT; };
+		25A6CC1EA741AE8FBAC5B47C /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		2D766DF46958F350F55C9010 /* AssistHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistHostView.swift; sourceTree = "<group>"; };
+		34E0DB469C7A227D7CC27797 /* VeroDesk.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = VeroDesk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		370D5139D3C6F6B906156435 /* AssistSharedConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistSharedConfig.swift; sourceTree = "<group>"; };
+		444EE8B197436B30E1591CF5 /* VeroDeskApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeroDeskApp.swift; sourceTree = "<group>"; };
+		52F3139E6B2FA1E8967D287E /* VeroDeskBroadcast.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = VeroDeskBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		531F0A37BB56A96291E2EC65 /* VeroMarkShape.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeroMarkShape.swift; sourceTree = "<group>"; };
+		5646835F68D62DFF2A0E63A5 /* WebRTCClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebRTCClient.swift; sourceTree = "<group>"; };
+		66B157FE3AFE820A5F628AB9 /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
+		6C0C02B0B87FA6CD43E919C5 /* VeroDeskAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeroDeskAPI.swift; sourceTree = "<group>"; };
+		7C3366F3109B6B978418B335 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		83A7341EE0C2B8FFDBC6FD90 /* RemoteVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteVideoView.swift; sourceTree = "<group>"; };
+		9C623DAC8CD33B6A36CED70A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		ACDBC6D1BF2369FAEC72BA63 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		CEDD0D10D32E354CD4DDE2B9 /* HealthSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSheetView.swift; sourceTree = "<group>"; };
+		DD54013A397407431DFC1434 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		E1EDECD4675DC840E2506638 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
+		EAFE47F7EB47078BB9D71AD2 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		EBAAF379FA6821CFB68B71F2 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6F2CEA5805D4DC79AB8AC3A6 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C336C1D1151498C6B30F066F /* WebRTC in Frameworks */,
+				6152AC8C733E0F3CEB31B111 /* ReplayKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EEDFA7C18FFA8DC80094B64E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				778BB1D61D4D328BAEA82F5D /* WebRTC in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		06826A042720426CA7BE7159 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				34E0DB469C7A227D7CC27797 /* VeroDesk.app */,
+				52F3139E6B2FA1E8967D287E /* VeroDeskBroadcast.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		279FE8697C231C768FE80376 /* BroadcastExtension */ = {
+			isa = PBXGroup;
+			children = (
+				9C623DAC8CD33B6A36CED70A /* PrivacyInfo.xcprivacy */,
+				00601616B3A0CD16478A553E /* SampleHandler.swift */,
+			);
+			path = BroadcastExtension;
+			sourceTree = "<group>";
+		};
+		343336C9ECA39BCC1FD1B1DD = {
+			isa = PBXGroup;
+			children = (
+				279FE8697C231C768FE80376 /* BroadcastExtension */,
+				8A77FB7D562661440CBAD1C2 /* Sources */,
+				7C2BABA03B1553A94EEAFC58 /* Frameworks */,
+				06826A042720426CA7BE7159 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7C2BABA03B1553A94EEAFC58 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				03954EBB55CFA2A9FF075828 /* ReplayKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		8A77FB7D562661440CBAD1C2 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				ACDBC6D1BF2369FAEC72BA63 /* AppStore.swift */,
+				DD54013A397407431DFC1434 /* Assets.xcassets */,
+				2D766DF46958F350F55C9010 /* AssistHostView.swift */,
+				370D5139D3C6F6B906156435 /* AssistSharedConfig.swift */,
+				CEDD0D10D32E354CD4DDE2B9 /* HealthSheetView.swift */,
+				EAFE47F7EB47078BB9D71AD2 /* HomeView.swift */,
+				25A6CC1EA741AE8FBAC5B47C /* KeychainStore.swift */,
+				E1EDECD4675DC840E2506638 /* L10n.swift */,
+				EBAAF379FA6821CFB68B71F2 /* Models.swift */,
+				7C3366F3109B6B978418B335 /* PrivacyInfo.xcprivacy */,
+				83A7341EE0C2B8FFDBC6FD90 /* RemoteVideoView.swift */,
+				66B157FE3AFE820A5F628AB9 /* SessionView.swift */,
+				6C0C02B0B87FA6CD43E919C5 /* VeroDeskAPI.swift */,
+				444EE8B197436B30E1591CF5 /* VeroDeskApp.swift */,
+				531F0A37BB56A96291E2EC65 /* VeroMarkShape.swift */,
+				5646835F68D62DFF2A0E63A5 /* WebRTCClient.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B7C7C6CDC506C2EAFA3EEBC9 /* VeroDesk */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F0D202C8730C83268B8A61A7 /* Build configuration list for PBXNativeTarget "VeroDesk" */;
+			buildPhases = (
+				E46F104FBF0B14F2F9792F8E /* Sources */,
+				5FD60BCE3019D4501E95CC4F /* Resources */,
+				EEDFA7C18FFA8DC80094B64E /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VeroDesk;
+			packageProductDependencies = (
+				963886E18DAABAA31843FD36 /* WebRTC */,
+			);
+			productName = VeroDesk;
+			productReference = 34E0DB469C7A227D7CC27797 /* VeroDesk.app */;
+			productType = "com.apple.product-type.application";
+		};
+		D6B140F2DF2F49CBBD2C4342 /* VeroDeskBroadcast */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C2B7644419389C075772D906 /* Build configuration list for PBXNativeTarget "VeroDeskBroadcast" */;
+			buildPhases = (
+				FB297404EE1B41337C8CD0A4 /* Sources */,
+				80EE56023DFC4804B51BCF08 /* Resources */,
+				6F2CEA5805D4DC79AB8AC3A6 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = VeroDeskBroadcast;
+			packageProductDependencies = (
+				685E519CED5642F109013AEF /* WebRTC */,
+			);
+			productName = VeroDeskBroadcast;
+			productReference = 52F3139E6B2FA1E8967D287E /* VeroDeskBroadcast.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		E178962D71CF9459E3F6F088 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					B7C7C6CDC506C2EAFA3EEBC9 = {
+						DevelopmentTeam = UYC7L39862;
+						ProvisioningStyle = Automatic;
+					};
+					D6B140F2DF2F49CBBD2C4342 = {
+						DevelopmentTeam = UYC7L39862;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D6BF915D955859879F998E5E /* Build configuration list for PBXProject "VeroDesk" */;
+			developmentRegion = it;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				it,
+			);
+			mainGroup = 343336C9ECA39BCC1FD1B1DD;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5ED74AAFCD1423CF18449C62 /* XCRemoteSwiftPackageReference "WebRTC" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 06826A042720426CA7BE7159 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B7C7C6CDC506C2EAFA3EEBC9 /* VeroDesk */,
+				D6B140F2DF2F49CBBD2C4342 /* VeroDeskBroadcast */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5FD60BCE3019D4501E95CC4F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CDB8E9ED1D14F883473EB09C /* Assets.xcassets in Resources */,
+				8CE798897663ABED22E5C2C6 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		80EE56023DFC4804B51BCF08 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				450E6C4D8AE5C0488C30D3DB /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		E46F104FBF0B14F2F9792F8E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DB699031190826885A30EA28 /* AppStore.swift in Sources */,
+				444591467AD0CDDD63F4853F /* AssistHostView.swift in Sources */,
+				799C799E4173EBFCD0B06E92 /* AssistSharedConfig.swift in Sources */,
+				FA90149C14F2A40A2E2154C8 /* HealthSheetView.swift in Sources */,
+				FC8D9FBCAC6DCB87AE9A3A05 /* HomeView.swift in Sources */,
+				FA1E3CA5C3788A61516549C2 /* KeychainStore.swift in Sources */,
+				439ED5FBD5768242C2D546ED /* L10n.swift in Sources */,
+				6EB3854CC648A22912F4808F /* Models.swift in Sources */,
+				9665702B6D2C80F66668C12F /* RemoteVideoView.swift in Sources */,
+				098DAC350D30DA546946EFFE /* SessionView.swift in Sources */,
+				7A402D0D8557AF36CCC7A4F4 /* VeroDeskAPI.swift in Sources */,
+				67E1E2B035F82936173257F1 /* VeroDeskApp.swift in Sources */,
+				519DFBC45F067BDA0C88494B /* VeroMarkShape.swift in Sources */,
+				0F68C28DE22210BDC65C90C2 /* WebRTCClient.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FB297404EE1B41337C8CD0A4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2D2673819F25080702E11EA8 /* AssistSharedConfig.swift in Sources */,
+				99C754CF75447D05B8CDA190 /* SampleHandler.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		30C7F208D88B0F8298D08E05 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Sources/VeroDesk.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UYC7L39862;
+				INFOPLIST_FILE = Sources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.verotek.desk;
+				PRODUCT_NAME = VeroDesk;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		3162BE2A68587FE657D681E4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 7;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		547BF491E8BF002F9084B1D4 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = BroadcastExtension/VeroDeskBroadcast.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UYC7L39862;
+				INFOPLIST_FILE = BroadcastExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.verotek.desk.broadcast;
+				PRODUCT_NAME = VeroDeskBroadcast;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		615DDE3A44A6FE51801352FE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 7;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		996189BCA64441ECAA454535 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = BroadcastExtension/VeroDeskBroadcast.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UYC7L39862;
+				INFOPLIST_FILE = BroadcastExtension/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.verotek.desk.broadcast;
+				PRODUCT_NAME = VeroDeskBroadcast;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		DE80AB4D2832859A1FA6568F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Sources/VeroDesk.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = UYC7L39862;
+				INFOPLIST_FILE = Sources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.verotek.desk;
+				PRODUCT_NAME = VeroDesk;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C2B7644419389C075772D906 /* Build configuration list for PBXNativeTarget "VeroDeskBroadcast" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				547BF491E8BF002F9084B1D4 /* Debug */,
+				996189BCA64441ECAA454535 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D6BF915D955859879F998E5E /* Build configuration list for PBXProject "VeroDesk" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3162BE2A68587FE657D681E4 /* Debug */,
+				615DDE3A44A6FE51801352FE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F0D202C8730C83268B8A61A7 /* Build configuration list for PBXNativeTarget "VeroDesk" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE80AB4D2832859A1FA6568F /* Debug */,
+				30C7F208D88B0F8298D08E05 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		5ED74AAFCD1423CF18449C62 /* XCRemoteSwiftPackageReference "WebRTC" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stasel/WebRTC.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 159.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		685E519CED5642F109013AEF /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5ED74AAFCD1423CF18449C62 /* XCRemoteSwiftPackageReference "WebRTC" */;
+			productName = WebRTC;
+		};
+		963886E18DAABAA31843FD36 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5ED74AAFCD1423CF18449C62 /* XCRemoteSwiftPackageReference "WebRTC" */;
+			productName = WebRTC;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = E178962D71CF9459E3F6F088 /* Project object */;
+}

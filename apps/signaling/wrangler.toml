@@ -1,0 +1,32 @@
+name = "verodesk"
+main = "src/index.ts"
+compatibility_date = "2026-01-01"
+
+routes = [
+  { pattern = "desk.verotek.io", custom_domain = true },
+  { pattern = "desk.veroled.it", custom_domain = true },
+  { pattern = "desk.veroled.com", custom_domain = true }
+]
+
+[assets]
+directory = "../web-viewer"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "verodesk-db"
+database_id = "066701d6-0739-472a-b714-1f8915c0a235"
+
+[[r2_buckets]]
+binding = "DOWNLOADS"
+bucket_name = "verodesk-downloads"
+
+[durable_objects]
+bindings = [
+  { name = "SESSION_ROOM", class_name = "SessionRoom" }
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SessionRoom"]

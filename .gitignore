@@ -1,0 +1,17 @@
+dist/
+*.exe
+*.log
+node_modules/
+.wrangler/
+.env
+.env.*
+*.h264
+*.tmp
+.DS_Store
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.xcarchive
+*.ipa
+
+

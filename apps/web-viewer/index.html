@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VeroDesk — Controllo Remoto P2P 60 fps Gratuito dal Browser</title>
+  <meta name="description" content="Controllo remoto e teleassistenza P2P a 60 fps direttamente dal browser. Zero timer, zero blocco uso commerciale, cifratura end-to-end WebRTC DTLS/SRTP e zero pubblicità sullo schermo remoto." />
+  <link rel="canonical" href="https://desk.verotek.io/" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#0b0c0e" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="VeroDesk" />
+  <meta property="og:locale" content="it_IT" />
+  <meta property="og:title" content="VeroDesk — Controllo Remoto P2P 60 fps Gratuito" />
+  <meta property="og:description" content="Collegati a qualsiasi PC dal browser senza timer né blocchi commerciali. Connessione cifrata WebRTC P2P con accelerazione hardware." />
+  <meta property="og:url" content="https://desk.verotek.io/" />
+  <meta property="og:image" content="https://desk.verotek.io/assets/og-verodesk.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="VeroDesk — Controllo remoto P2P 60 fps gratuito dal browser" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="VeroDesk — Controllo Remoto P2P 60 fps Gratuito" />
+  <meta name="twitter:description" content="Zero timer, zero blocco uso commerciale, 60 fps P2P cifrato WebRTC dal browser." />
+  <meta name="twitter:image" content="https://desk.verotek.io/assets/og-verodesk.png" />
+
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "VeroDesk",
+    "url": "https://desk.verotek.io/",
+    "image": "https://desk.verotek.io/assets/og-verodesk.png",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Web, Windows, macOS, iOS",
+    "inLanguage": ["it", "en", "zh-Hans", "ar"],
+    "description": "Controllo remoto e teleassistenza P2P a 60 fps direttamente dal browser, cifrato end-to-end WebRTC DTLS/SRTP, senza timer né blocco uso commerciale.",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "EUR"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "VEROLED S.r.l.",
+      "url": "https://veroled.it/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <!-- VISTA 1: HOME -->
+  <main id="viewHome" class="page">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/assets/verodesk-logo-white.svg" alt="VERODESK" class="brand-logo" width="131" height="18" />
+        <span class="brand-pill">P2P · 60 fps</span>
+      </div>
+      <div class="topbar-right">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn is-active" data-lang-btn="it" aria-pressed="true">IT</button>
+          <button type="button" class="lang-btn" data-lang-btn="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn" data-lang-btn="zh" aria-pressed="false">中文</button>
+          <button type="button" class="lang-btn" data-lang-btn="ar" aria-pressed="false">عربي</button>
+        </div>
+        <div class="topbar-meta" id="serverModeBadge" data-i18n="serverMode">Modalità remota</div>
+        <div id="accountLoggedOut" class="auth-actions">
+          <a id="btnLoginGoogle" class="btn-auth btn-auth-google" href="/auth/google">
+            <svg class="brand-btn-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+              <path fill="#4285F4" d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+              <path fill="#34A853" d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"/>
+              <path fill="#FBBC05" d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 0 0 0 10.76l3.98-3.09z"/>
+              <path fill="#EA4335" d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span data-i18n="loginGoogle">Accedi con Google</span>
+          </a>
+          <a id="btnLoginApple" class="btn-auth btn-auth-apple" href="/auth/apple">
+            <svg class="brand-btn-icon brand-btn-icon-apple" viewBox="0 0 170 170" width="15" height="15" aria-hidden="true">
+              <path fill="currentColor" d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.13-1.9-14.34-6.08-3.69-3.03-7.61-7.82-11.77-14.37-5.93-9.36-10.7-19.99-14.31-31.9-3.61-11.9-5.41-23.43-5.41-34.59 0-13.69 3.43-24.91 10.28-33.67 6.85-8.75 15.32-13.26 25.41-13.54 4.12 0 9.48 1.27 16.08 3.79 6.6 2.53 10.83 3.82 12.71 3.87 1.38 0 6.08-1.48 14.08-4.44 8-2.96 14.77-4.18 20.3-3.67 15.01 1.21 26.29 7.13 33.83 17.78-13.42 8.14-20.02 19.55-19.8 34.23.22 11.43 4.35 20.94 12.39 28.53 5.58 5.29 12.17 8.48 19.77 9.58-1.59 4.79-3.36 9.39-5.31 13.79zM119.22 31.01c0 8.91-3.25 17.24-9.74 24.96-7.82 9.13-17.28 14.41-27.54 13.58a27.1 27.1 0 0 1-.2-3.44c0-8.55 3.72-17.7 10.42-25.27 3.33-3.82 7.56-7.01 12.69-9.55 5.13-2.53 9.98-3.93 14.54-4.17.16 1.31.23 2.61.23 3.89z"/>
+            </svg>
+            <span data-i18n="loginApple">Accedi con Apple</span>
+          </a>
+        </div>
+        <div id="accountLoggedIn" class="auth-actions hidden">
+          <span id="userBadge" class="user-badge"></span>
+          <button type="button" id="btnLogout" class="btn-auth" data-i18n="logout">Esci</button>
+        </div>
+      </div>
+    </header>
+
+    <div id="authNotice" class="auth-notice hidden" role="alert"></div>
+
+    <section id="devicesSection" class="panel devices-panel hidden" aria-label="Accesso rapido dispositivi">
+      <div class="devices-head">
+        <div>
+          <p id="devicesEyebrow" class="eyebrow" data-i18n="devicesEyebrow">Accesso rapido 1-clic</p>
+          <h2 id="devicesTitle" data-i18n="devicesTitle">I miei dispositivi</h2>
+        </div>
+        <div class="devices-head-actions">
+          <button type="button" id="btnRefreshDevices" class="btn-auth" data-i18n="refreshDevices">Aggiorna stato</button>
+        </div>
+      </div>
+      <div id="devicesList" class="devices-list"></div>
+      <details id="addDeviceDetails" class="advanced-box add-device-box">
+        <summary data-i18n="addDeviceSummary">+ Aggiungi o modifica un dispositivo (ID e password personalizzata)</summary>
+        <form id="addDeviceForm" class="add-device-form" autocomplete="off">
+          <input id="devNameInput" type="text" placeholder="Nome (es. Workstation Ufficio)" maxlength="60" required />
+          <input id="devCodeInput" type="text" inputmode="numeric" placeholder="482-917-305" maxlength="11" required />
+          <input id="devPinInput" type="password" placeholder="Password / PIN" maxlength="64" />
+          <select id="devOsInput" aria-label="Sistema operativo">
+            <option value="Windows">Windows</option>
+            <option value="macOS">macOS</option>
+            <option value="Linux">Linux</option>
+            <option value="Assistenza">Assistenza cliente</option>
+          </select>
+          <button type="submit" class="btn-primary" data-i18n="saveBtn">Salva</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="home-grid">
+      <div class="panel connect-panel">
+        <div class="mode-tabs" role="tablist" aria-label="Modalità VeroDesk">
+          <button type="button" id="tabControl" class="mode-tab is-active" role="tab" aria-selected="true" aria-controls="panelControl" data-i18n="tabControl">
+            Controlla un PC
+          </button>
+          <button type="button" id="tabAssist" class="mode-tab" role="tab" aria-selected="false" aria-controls="panelAssist" data-i18n="tabAssist">
+            Ricevi assistenza
+          </button>
+        </div>
+
+        <div id="panelControl" role="tabpanel" aria-labelledby="tabControl">
+          <p class="eyebrow" data-i18n="controlEyebrow">Controllo remoto senza limiti</p>
+          <h1 data-i18n="controlH1">Collegati a qualsiasi PC direttamente dal browser.</h1>
+          <p class="lead" data-i18n="controlLead">
+            Connessione cifrata punto-a-punto WebRTC con accelerazione hardware. Nessun timer,
+            nessun blocco commerciale, nessuna pubblicità sullo schermo remoto.
+          </p>
+
+          <form id="connectForm" class="connect-form" autocomplete="off">
+          <div class="field">
+            <label for="codeInput" data-i18n="codeLabel">ID VeroDesk (9 cifre)</label>
+            <input
+              id="codeInput"
+              name="code"
+              type="text"
+              inputmode="numeric"
+              placeholder="482-917-305"
+              maxlength="11"
+              required
+            />
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="pinInput" data-i18n="pinLabel">Password / PIN di accesso (personalizzabile)</label>
+              <input
+                id="pinInput"
+                name="pin"
+                type="password"
+                placeholder="Opzionale"
+                data-i18n-placeholder="pinPlaceholder"
+                maxlength="64"
+              />
+            </div>
+          </div>
+
+          <label class="remember-row">
+            <input id="rememberCheck" type="checkbox" checked />
+            <span data-i18n="rememberLabel">Memorizza ID e password per accesso rapido 1-clic</span>
+          </label>
+
+          <details class="advanced-box">
+            <summary data-i18n="advancedSummary">Server di signaling (avanzate)</summary>
+            <div class="field">
+              <label for="signalingInput">Endpoint WebSocket</label>
+              <input
+                id="signalingInput"
+                name="signaling"
+                type="url"
+                placeholder="ws://192.168.1.x:8787/ws oppure wss://..."
+              />
+            </div>
+          </details>
+
+          <div class="actions">
+            <button type="submit" id="connectBtn" class="btn-primary" data-i18n="connectBtn">Connetti al PC</button>
+          </div>
+
+            <div id="statusBox" class="status-box" role="status" aria-live="polite"></div>
+          </form>
+        </div>
+
+        <div id="panelAssist" class="assist-panel hidden" role="tabpanel" aria-labelledby="tabAssist">
+          <p class="eyebrow" data-i18n="assistEyebrow">Assistenza su richiesta · Zero installazione</p>
+          <h1 data-i18n="assistH1">Condividi lo schermo solo quando autorizzi tu.</h1>
+          <p class="lead" data-i18n="assistLead">
+            Genera un ID e un PIN momentanei: quando arriva una richiesta ricevi una notifica e decidi se
+            autorizzare solo questa sessione o per un tempo limitato.
+          </p>
+
+          <div class="assist-creds-card">
+            <div class="assist-creds-head">
+              <span class="assist-status-pill">
+                <span id="assistStateDot" class="assist-dot idle" aria-hidden="true"></span>
+                <span id="assistStateBadge" data-i18n="assistStatusIdle">Non attivo</span>
+              </span>
+              <button type="button" id="btnAssistNotifyPerm" class="btn-auth" data-i18n="assistNotifyBtn">Attiva notifiche browser</button>
+            </div>
+            <div class="assist-creds-grid">
+              <div class="assist-cred-box">
+                <span class="assist-cred-label" id="assistCodeLabel" data-i18n="assistCodeLabel">ID momentaneo (9 cifre)</span>
+                <strong id="assistCodeDisplay" class="assist-cred-value mono">--- --- ---</strong>
+              </div>
+              <div class="assist-cred-box">
+                <span class="assist-cred-label" id="assistPinLabel" data-i18n="assistPinLabel">PIN temporaneo (6 cifre)</span>
+                <strong id="assistPinDisplay" class="assist-cred-value mono">--- ---</strong>
+              </div>
+            </div>
+
+            <div class="assist-persist-row">
+              <label class="checkbox-row assist-persist-check">
+                <input id="assistKeepIdCheck" type="checkbox" />
+                <span data-i18n="assistKeepId">Mantieni ID fisso per questo PC (evita di riscrivere i codici ogni volta)</span>
+              </label>
+              <input
+                id="assistDeviceNameInput"
+                class="assist-name-input hidden"
+                type="text"
+                maxlength="48"
+                placeholder="Nome di questo PC (es. Ufficio Rossi)"
+                aria-label="Nome dispositivo per il tecnico"
+              />
+            </div>
+
+            <div class="assist-actions-row">
+              <button type="button" id="btnAssistToggle" class="btn-primary" data-i18n="assistToggleBtn">Attiva codice assistenza</button>
+              <button type="button" id="btnAssistRegen" class="btn-secondary" data-i18n="assistRegenBtn">Rigenera</button>
+              <button type="button" id="btnAssistCopyCreds" class="btn-auth" data-i18n="assistCopyCreds">Copia ID e PIN</button>
+            </div>
+
+            <div class="assist-share-bar" aria-label="Condividi invito assistenza">
+              <span class="assist-share-label" data-i18n="assistShareLabel">Condividi invito</span>
+              <div class="assist-share-pills">
+                <button type="button" id="btnAssistShareNative" class="btn-share">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                  <span data-i18n="assistShareNative">Condividi</span>
+                </button>
+                <a id="btnAssistShareWhatsApp" class="btn-share btn-share-wa" href="#" target="_blank" rel="noopener">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                  WhatsApp
+                </a>
+                <a id="btnAssistShareEmail" class="btn-share" href="#">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></svg>
+                  Email
+                </a>
+                <a id="btnAssistShareTelegram" class="btn-share" href="#" target="_blank" rel="noopener">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                  Telegram
+                </a>
+                <button type="button" id="btnAssistCopyLink" class="btn-share">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                  Link
+                </button>
+                <button type="button" id="btnAssistToggleQr" class="btn-share" aria-expanded="false">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v3h-3M14 20h6"/></svg>
+                  QR Code
+                </button>
+              </div>
+            </div>
+
+            <!-- QR CODE CLIENT-SIDE (ZERO SERVIZI TERZI) -->
+            <div id="assistQrBox" class="assist-qr-box hidden">
+              <div id="assistQrSvg" class="assist-qr-frame" aria-label="QR Code invito"></div>
+              <div class="assist-qr-info">
+                <strong class="assist-qr-title">Scansiona da iPhone, iPad o PC</strong>
+                <p class="assist-qr-desc">
+                  Generato localmente nel tuo browser: nessun server esterno vede mai il tuo codice o PIN.
+                </p>
+                <code id="assistQrUrlPreview" class="assist-qr-url mono">https://desk.verotek.io/?assist=...</code>
+                <label class="checkbox-row assist-qr-pin-toggle">
+                  <input id="assistQrIncludePin" type="checkbox" />
+                  <span>Includi PIN nel QR (collegamento 1-scansione)</span>
+                </label>
+                <div class="assist-qr-actions">
+                  <button type="button" id="btnAssistQrClose" class="btn-auth">Chiudi QR</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ELENCO TECNICI AUTORIZZATI DAL CLIENTE (REVOCA 1-CLIC) -->
+          <div id="assistTrustedBox" class="assist-trusted-box hidden">
+            <div class="assist-trusted-head">
+              <div>
+                <div class="assist-cred-label">Accessi futuri autorizzati da te</div>
+                <strong class="assist-trusted-title">Tecnici che hanno salvato questo PC</strong>
+              </div>
+              <button type="button" id="btnAssistRevokeAllTrusted" class="btn-auth">Revoca tutti</button>
+            </div>
+            <div id="assistTrustedList" class="assist-trusted-list"></div>
+          </div>
+
+          <!-- NOTIFICA RICHIESTA IN ARRIVO CON APPROVAZIONE A TEMPO E CONSENSO SALVATAGGIO -->
+          <div id="assistRequestBox" class="assist-request-box hidden" role="alert">
+            <div class="assist-request-kicker">Notifica · Richiesta di assistenza in arrivo</div>
+            <h3 class="assist-request-title">Autorizzi questa connessione?</h3>
+            <p id="assistRequestWho" class="assist-request-who">Tecnico remoto richiede di vedere il tuo schermo.</p>
+            <div class="assist-ttl-label">Durata autorizzazione</div>
+            <div class="assist-ttl-group" role="group" aria-label="Durata autorizzazione">
+              <button type="button" class="assist-ttl-btn is-selected" data-assist-ttl="0" aria-pressed="true">Solo questa sessione</button>
+              <button type="button" class="assist-ttl-btn" data-assist-ttl="900" aria-pressed="false">15 min</button>
+              <button type="button" class="assist-ttl-btn" data-assist-ttl="1800" aria-pressed="false">30 min</button>
+              <button type="button" class="assist-ttl-btn" data-assist-ttl="3600" aria-pressed="false">60 min</button>
+            </div>
+            <div class="assist-consent-box">
+              <label class="checkbox-row assist-consent-check">
+                <input id="assistAllowSaveCheck" type="checkbox" />
+                <span>Consenti al tecnico di salvare questo PC nel suo account per assistenze future</span>
+              </label>
+              <p class="assist-consent-note">
+                Opzionale: se spunti, il tuo ID resta attivo per questo tecnico senza dover riscrivere i codici ogni volta. Puoi revocarlo in 1 clic quando vuoi.
+              </p>
+            </div>
+            <div class="actions">
+              <button type="button" id="btnAssistApprove" class="btn-primary">Autorizza e condividi schermo</button>
+              <button type="button" id="btnAssistDeny" class="btn-secondary">Rifiuta</button>
+            </div>
+          </div>
+
+          <!-- STATO SESSIONE ATTIVA CON COUNTDOWN E REVOCA 1-CLIC -->
+          <div id="assistActiveBox" class="assist-active-box hidden">
+            <div class="assist-active-head">
+              <span class="assist-active-pill"><span class="assist-dot sharing" aria-hidden="true"></span>Condivisione schermo attiva</span>
+              <span id="assistActiveTimer" class="mono assist-active-timer">Solo questa sessione</span>
+            </div>
+            <p id="assistActiveMeta" class="assist-request-who">Sessione P2P cifrata in corso.</p>
+            <div class="actions">
+              <button type="button" id="btnAssistRevoke" class="btn-danger-solid">Revoca e interrompi subito</button>
+            </div>
+          </div>
+
+          <div id="assistStatusMsg" class="status-box" role="status" aria-live="polite"></div>
+          <p class="download-notice assist-note" data-i18n="assistNote">
+            Dal browser desktop (Windows/Mac/Linux) la condivisione è istantanea (sola visione). Per ricevere assistenza anche da iPhone/iPad usa l'app VeroDesk su App Store; da Android puoi controllare qualsiasi PC direttamente da Chrome senza installare nulla.
+          </p>
+        </div>
+
+        <div class="download-section" id="download">
+          <div class="download-head">
+            <div>
+              <p class="eyebrow" data-i18n="downloadEyebrow">Scarica l'host o l'app</p>
+              <h2>VeroDesk Host</h2>
+            </div>
+            <span class="mvp-pill">v0.3 · by VEROLED</span>
+          </div>
+          <p class="download-notice" data-i18n="downloadNotice">
+            Sul PC o Mac da controllare in modo completo (mouse, tastiera ScanCode multi-layout, appunti bidirezionali, telemetria Salute PC, perimetro luminoso attivo con Disconnetti 1-clic, conferma obbligatoria per ogni nuovo operatore e Schermo Privacy) installa VeroDesk Host firmato VEROLED. Su iPhone e iPad usa l'app nativa VeroDesk; da Android basta Chrome.
+          </p>
+          <div class="actions">
+            <a class="btn-primary btn-link btn-download-windows" href="/download/VeroDesk-Windows-x64.zip" data-download="windows-x64" download>
+              <svg class="brand-btn-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                <path fill="currentColor" d="M2 2h9.5v9.5H2V2zm10.5 0H22v9.5h-9.5V2zM2 12.5h9.5V22H2v-9.5zm10.5 0H22V22h-9.5v-9.5z"/>
+              </svg>
+              <span data-i18n="downloadWin">Scarica per Windows (x64)</span>
+            </a>
+            <a class="btn-secondary btn-link btn-download-macos" href="/download/VeroDesk-macOS.dmg" data-download="macos-dmg" download>
+              <svg class="brand-btn-icon brand-btn-icon-apple" viewBox="0 0 170 170" width="16" height="16" aria-hidden="true">
+                <path fill="currentColor" d="M150.37 130.25c-2.45 5.66-5.35 10.87-8.71 15.66-4.58 6.53-8.33 11.05-11.22 13.56-4.48 4.12-9.28 6.23-14.42 6.35-3.69 0-8.14-1.05-13.32-3.18-5.19-2.12-9.97-3.17-14.34-3.17-4.58 0-9.49 1.05-14.75 3.17-5.26 2.13-9.5 3.24-12.74 3.35-4.35.13-9.13-1.9-14.34-6.08-3.69-3.03-7.61-7.82-11.77-14.37-5.93-9.36-10.7-19.99-14.31-31.9-3.61-11.9-5.41-23.43-5.41-34.59 0-13.69 3.43-24.91 10.28-33.67 6.85-8.75 15.32-13.26 25.41-13.54 4.12 0 9.48 1.27 16.08 3.79 6.6 2.53 10.83 3.82 12.71 3.87 1.38 0 6.08-1.48 14.08-4.44 8-2.96 14.77-4.18 20.3-3.67 15.01 1.21 26.29 7.13 33.83 17.78-13.42 8.14-20.02 19.55-19.8 34.23.22 11.43 4.35 20.94 12.39 28.53 5.58 5.29 12.17 8.48 19.77 9.58-1.59 4.79-3.36 9.39-5.31 13.79zM119.22 31.01c0 8.91-3.25 17.24-9.74 24.96-7.82 9.13-17.28 14.41-27.54 13.58a27.1 27.1 0 0 1-.2-3.44c0-8.55 3.72-17.7 10.42-25.27 3.33-3.82 7.56-7.01 12.69-9.55 5.13-2.53 9.98-3.93 14.54-4.17.16 1.31.23 2.61.23 3.89z"/>
+              </svg>
+              <span data-i18n="downloadMac">Scarica per macOS (DMG)</span>
+            </a>
+          </div>
+          <details class="advanced-box mac-box">
+            <summary data-i18n="winInstallSummary">Installazione / aggiornamento 1-riga su Windows (PowerShell)</summary>
+            <p class="download-notice">
+              Installa o aggiorna <code>verodesk-host-bg.exe</code>, verifica FFmpeg e configura l'avvio automatico in un solo comando:
+            </p>
+            <pre class="code-block">irm https://desk.verotek.io/update-win.ps1 | iex</pre>
+          </details>
+          <details class="advanced-box mac-box">
+            <summary data-i18n="macInstallSummary">Installazione su macOS (DMG o sorgente)</summary>
+            <p class="download-notice">
+              Apri <code>VeroDesk-macOS.dmg</code> e trascina <code>VeroDeskHost.app</code> in Applicazioni (richiede <code>brew install ffmpeg</code>).
+              Al primo avvio concedi Registrazione schermo e Accessibilità in Impostazioni di Sistema &rarr; Privacy e sicurezza.
+            </p>
+            <pre class="code-block">git clone https://github.com/veroled/verodesk.git
+cd verodesk &amp;&amp; ./scripts/build-mac.sh
+./scripts/install-autostart-mac.sh wss://desk.verotek.io/ws &lt;TUO_PIN&gt;</pre>
+          </details>
+        </div>
+      </div>
+
+      <aside class="panel sponsor-panel" aria-label="Spazio sponsor">
+        <div class="sponsor-panel-top">
+          <span class="sponsor-tag" data-i18n="sponsorTag">Sponsor · Mantiene VeroDesk gratis</span>
+          <span class="sponsor-zero-note" data-i18n="sponsorZero">Zero ads sullo schermo remoto</span>
+        </div>
+
+        <div id="cinemaAdStage" class="cinema-stage" aria-label="Spot sponsorizzato VC7 VEROLED Core">
+          <div class="cinema-head">
+            <div class="cinema-progress" data-ad-progress aria-label="Avanzamento spot"></div>
+            <div class="cinema-topbar">
+              <div class="cinema-brand-row">
+                <img src="/assets/logo-veroled-white.svg" alt="VEROLED" class="sponsor-brand-logo" data-ad-brand-logo width="88" height="14" />
+                <span class="sponsor-vc7-pill" data-ad-badge>VC7 · 7M DIN</span>
+              </div>
+              <div class="cinema-controls">
+                <button type="button" class="cinema-ctrl" data-ad-prev aria-label="Slide precedente">&#8249;</button>
+                <button type="button" class="cinema-ctrl" data-ad-pause aria-label="Metti in pausa spot">&#10074;&#10074;</button>
+                <button type="button" class="cinema-ctrl" data-ad-next aria-label="Slide successiva">&#8250;</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="cinema-media-box" data-ad-media-box>
+            <img
+              class="cinema-img is-active"
+              data-ad-fallback
+              src="/assets/vc7-studio-packshot.webp"
+              alt="VC7 · VEROLED Core"
+              decoding="async"
+            />
+          </div>
+
+          <div class="cinema-overlay" data-ad-copy>
+            <div class="cinema-kicker" data-ad-kicker>ARCHITETTURA 7M DIN · 100% SELV</div>
+            <h2 class="cinema-headline" data-ad-headline>Regia locale. Zero cloud.</h2>
+            <p class="cinema-subline" data-ad-subline>
+              Alluminio anodizzato, vetro fumé dead-front e morsettiere WAGO.
+            </p>
+            <div class="cinema-cta-row">
+              <a
+                class="cinema-cta"
+                data-ad-cta
+                href="https://veroled.com/hardware/vc7/?utm_source=verodesk&utm_medium=cinema-ad&utm_campaign=vc7-core"
+                target="_blank"
+                rel="noopener"
+              >Scopri VC7 Core &rarr;</a>
+            </div>
+          </div>
+        </div>
+
+        <dl class="specs-list">
+          <div>
+            <dt data-i18n="specTransport">Trasporto</dt>
+            <dd>WebRTC DTLS/SRTP P2P</dd>
+          </div>
+          <div>
+            <dt data-i18n="specCodec">Codec video</dt>
+            <dd>H.264 Hardware (AMF / NVENC / QSV / VideoToolbox)</dd>
+          </div>
+          <div>
+            <dt data-i18n="specInput">Input tastiera</dt>
+            <dd data-i18n="specInputVal">ScanCode nativo multi-layout</dd>
+          </div>
+          <div>
+            <dt data-i18n="specSecurity">Sicurezza accesso</dt>
+            <dd data-i18n="specSecurityVal">Conferma nuovi utenti · Perimetro attivo · Schermo Privacy</dd>
+          </div>
+        </dl>
+      </aside>
+    </section>
+
+    <section class="value-strip" aria-label="Perché scegliere VeroDesk">
+      <div class="value-item">
+        <h3 data-i18n="val1Title">Zero blocchi commerciali</h3>
+        <p data-i18n="val1Text">Nessun timer di attesa, nessuna chiusura forzata e nessun filtro automatico per uso lavorativo.</p>
+      </div>
+      <div class="value-item">
+        <h3 data-i18n="val2Title">Sicurezza trasparente sul PC assistito</h3>
+        <p data-i18n="val2Text">Ogni nuovo utente richiede conferma esplicita; durante la sessione un bordo luminoso segnala il controllo attivo con Disconnetti 1-clic e Schermo Privacy opzionale.</p>
+      </div>
+      <div class="value-item">
+        <h3 data-i18n="val3Title">P2P cifrato a 60 fps</h3>
+        <p data-i18n="val3Text">Streaming WebRTC DTLS/SRTP con codifica H.264 hardware e monitoraggio live di CPU, RAM e dischi.</p>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div class="site-footer-left">
+        <img src="/assets/verodesk-logo-white.svg" alt="VERODESK" class="footer-logo" width="96" height="13" />
+        <span>Un progetto <a href="https://verotek.io/" target="_blank" rel="noopener">VeroTek</a> · VEROLED S.r.l.</span>
+      </div>
+      <nav class="site-footer-links" aria-label="Approfondimenti VeroDesk">
+        <a href="/alternativa-anydesk/" data-i18n="footerAlt">Alternativa ad AnyDesk</a>
+        <a href="#download" data-i18n="footerDownload">Scarica Host</a>
+        <a href="/privacy/" data-i18n="footerPrivacy">Privacy &amp; Supporto</a>
+        <a href="https://veroled.com/hardware/vc7/?utm_source=verodesk&utm_medium=footer&utm_campaign=vc7-core" target="_blank" rel="noopener">VC7 · VEROLED Core</a>
+      </nav>
+    </footer>
+  </main>
+
+  <!-- VISTA 2: SESSIONE REMOTA (BARRA SUPERIORE ANCORATA FUORI DAL VIDEO) -->
+  <section id="viewSession" class="session-view hidden" aria-label="Sessione remota attiva">
+    <div class="session-hud" id="sessionHud">
+      <div class="hud-left">
+        <span class="live-dot" aria-hidden="true"></span>
+        <strong id="hudHostName">Windows PC</strong>
+        <span class="hud-sep">·</span>
+        <span id="hudCode" class="mono">000-000-000</span>
+        <span class="hud-sep hud-metrics-sep">·</span>
+        <div class="hud-center mono">
+          <span id="hudRes">--×--</span>
+          <span class="hud-sep">·</span>
+          <span id="hudFps">-- fps</span>
+          <span class="hud-sep">·</span>
+          <span id="hudRtt">-- ms</span>
+        </div>
+      </div>
+      <a
+        class="hud-sponsor-pill"
+        href="https://veroled.com/hardware/vc7/?utm_source=verodesk&utm_medium=sponsor&utm_campaign=vc7-core&utm_content=session-bar"
+        target="_blank"
+        rel="noopener"
+        data-sponsor="vc7-core"
+        data-slot="session-bar"
+      >
+        <img src="/assets/logo-veroled-white.svg" alt="VEROLED" class="hud-sponsor-logo" width="60" height="10" />
+        <span class="hud-sponsor-sep" aria-hidden="true"></span>
+        <span>VC7 Core · 7M DIN</span>
+        <span class="hud-sponsor-arrow" aria-hidden="true">&rarr;</span>
+      </a>
+      <div class="hud-right">
+        <button type="button" id="btnHealth" class="hud-btn hud-health-btn" title="Stato di salute del PC remoto">
+          <span id="hudHealthDot" class="health-dot ok" aria-hidden="true"></span>
+          <span data-i18n="btnHealth">Salute PC</span>
+          <span id="hudCpuMini" class="mono muted">--%</span>
+        </button>
+        <select id="qualitySelect" class="hud-select" aria-label="Qualità video">
+          <option value="balanced" selected>Fluida 8M</option>
+          <option value="ultra">Ultra 14M</option>
+          <option value="light">Leggera 3M</option>
+        </select>
+        <button type="button" id="btnPrivacyScreen" class="hud-btn" title="Oscura fisicamente il monitor del PC remoto durante la sessione" data-i18n="btnPrivacyScreen">Schermo privacy</button>
+        <button type="button" id="btnClipboard" class="hud-btn" data-i18n="btnClipboard">Appunti</button>
+        <button type="button" id="btnFullscreen" class="hud-btn" data-i18n="btnFullscreen">Schermo intero</button>
+        <button type="button" id="btnDisconnect" class="hud-btn hud-btn-danger" data-i18n="btnDisconnect">Disconnetti</button>
+      </div>
+    </div>
+
+    <!-- PANNELLO LATERALE STATO DI SALUTE DEL PC -->
+    <aside id="healthDrawer" class="health-drawer hidden" aria-label="Stato di salute del PC remoto">
+      <div class="health-header">
+        <div>
+          <div class="health-kicker">Telemetria live P2P</div>
+          <h3 id="hHostTitle">Stato di salute PC</h3>
+        </div>
+        <div class="health-header-right">
+          <span id="hOverallBadge" class="health-badge ok">Ottimo</span>
+          <button type="button" id="btnCloseHealth" class="hud-btn" aria-label="Chiudi pannello">Chiudi</button>
+        </div>
+      </div>
+
+      <div class="health-body">
+        <div class="metric-card">
+          <div class="metric-top">
+            <span>CPU</span>
+            <strong id="hCpuPct" class="mono">--%</strong>
+          </div>
+          <div class="meter"><div id="hCpuBar" class="meter-fill ok" style="width:0%"></div></div>
+          <div id="hCpuSub" class="metric-sub">--</div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <span>Memoria RAM</span>
+            <strong id="hRamText" class="mono">-- / -- GB</strong>
+          </div>
+          <div class="meter"><div id="hRamBar" class="meter-fill ok" style="width:0%"></div></div>
+          <div id="hRamSub" class="metric-sub">--%</div>
+        </div>
+
+        <div class="metric-card">
+          <div class="metric-top">
+            <span>Dischi locali</span>
+            <span id="hDiskCount" class="metric-sub">--</span>
+          </div>
+          <div id="hDiskList" class="disk-list"></div>
+        </div>
+
+        <dl class="health-meta">
+          <div><dt>GPU</dt><dd id="hGpu">--</dd></div>
+          <div><dt>Sistema</dt><dd id="hOs">--</dd></div>
+          <div><dt>Uptime</dt><dd id="hUptime" class="mono">--</dd></div>
+          <div><dt>IP LAN</dt><dd id="hIps" class="mono">--</dd></div>
+        </dl>
+      </div>
+    </aside>
+
+    <div id="stage" class="stage" tabindex="0">
+      <video id="remoteVideo" autoplay playsinline muted></video>
+      <div id="videoOverlay" class="video-overlay vc7-ignition" role="status" aria-live="polite">
+        <div class="vc7-deadfront">
+          <div class="vc7-logo-stage">
+            <img
+              src="/assets/logo-veroled-white.svg"
+              alt="VEROLED"
+              class="vc7-logo-mark"
+              width="228"
+              height="36"
+              decoding="sync"
+            />
+          </div>
+          <p id="videoOverlayText" class="vc7-status-line">Connessione sicura in corso…</p>
+          <div id="overlayRetryRow" class="vc7-actions hidden">
+            <button type="button" id="btnOverlayRetry" class="btn-primary">Riprova</button>
+            <button type="button" id="btnOverlayCancel" class="btn-secondary">Annulla</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VISTA 3: RIEPILOGO FINE SESSIONE -->
+  <main id="viewSummary" class="page hidden">
+    <header class="topbar">
+      <div class="brand">
+        <img src="/assets/verodesk-logo-white.svg" alt="VERODESK" class="brand-logo" width="131" height="18" />
+      </div>
+    </header>
+
+    <section class="summary-wrap">
+      <div class="panel summary-panel">
+        <p class="eyebrow" data-i18n="summaryEyebrow">Sessione terminata</p>
+        <h2 id="summaryTitle" data-i18n="summaryTitle">Connessione chiusa in sicurezza</h2>
+        <dl class="summary-stats">
+          <div>
+            <dt>ID Host</dt>
+            <dd id="sumCode" class="mono">--</dd>
+          </div>
+          <div>
+            <dt>Durata</dt>
+            <dd id="sumDuration" class="mono">00:00</dd>
+          </div>
+          <div>
+            <dt>Latenza media</dt>
+            <dd id="sumRtt" class="mono">-- ms</dd>
+          </div>
+        </dl>
+
+        <a
+          class="sponsor-card summary-sponsor summary-sponsor-vc7"
+          href="https://veroled.com/hardware/vc7/?utm_source=verodesk&utm_medium=cinema-ad&utm_campaign=vc7-core&utm_content=summary"
+          target="_blank"
+          rel="noopener"
+          data-sponsor="vc7-core"
+          data-slot="summary"
+        >
+          <video
+            id="summarySponsorVideo"
+            class="summary-vc7-video"
+            src="/media/vc7-din-dolly-v2.mp4"
+            poster="/assets/vc7-studio-packshot.webp"
+            autoplay
+            muted
+            loop
+            playsinline
+            preload="metadata"
+          ></video>
+          <div class="summary-vc7-copy">
+            <div class="sponsor-vc7-head">
+              <img src="/assets/logo-veroled-white.svg" alt="VEROLED" class="sponsor-brand-logo" width="76" height="12" />
+              <span class="sponsor-card-kicker">Sponsor · 7M DIN · 100% SELV</span>
+            </div>
+            <div class="sponsor-card-title">Regia locale 7M DIN. Zero cloud.</div>
+            <p class="sponsor-card-text">
+              VC7 · VEROLED Core in bassissima tensione SELV con PoE, KNX e bus RS-485 isolati.
+            </p>
+            <span class="sponsor-vc7-cta">Scopri VC7 Core &rarr;</span>
+          </div>
+        </a>
+
+        <div class="actions">
+          <button type="button" id="btnReconnect" class="btn-primary" data-i18n="summaryReconnect">Riconnetti</button>
+          <button type="button" id="btnBackHome" class="btn-secondary" data-i18n="summaryHome">Torna alla Home</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://telemetry.veroled.com/t.js" data-tool="verodesk" defer></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,21 @@
+# VeroDesk — Controllo Remoto P2P 60 fps (`desk.verotek.io`)
+
+> Software gratuito di controllo remoto e teleassistenza P2P via browser e app host nativa sviluppato da **VEROLED S.r.l.** (ecosistema **VeroTek**). Zero timer di sessione, zero blocchi per uso commerciale, zero pubblicità sovrapposta allo schermo remoto.
+
+## Pagine principali
+- [Home & Web Viewer VeroDesk](https://desk.verotek.io/): collegati a qualsiasi PC direttamente dal browser con ID a 9 cifre o avvia una sessione di assistenza istantanea senza installazione.
+- [Alternativa gratuita ad AnyDesk](https://desk.verotek.io/alternativa-anydesk/): confronto tecnico, sicurezza WebRTC DTLS/SRTP, teleassistenza senza timer e risposte alle domande frequenti.
+
+## Caratteristiche tecniche verificate
+- **Architettura:** WebRTC P2P cifrato end-to-end (DTLS/SRTP) con accelerazione video hardware H.264 (NVENC, AMF, QSV, VideoToolbox).
+- **Modalità disponibili:**
+  1. **Controlla un PC** dal browser (o app nativa iOS/iPadOS) inserendo l'ID a 9 cifre e il PIN opzionale, con rubrica dispositivi sincronizzata via Google o Sign in with Apple.
+  2. **Ricevi assistenza** dal browser senza installazione: genera ID e PIN temporanei, QR Code generato interamente lato client, condivisione WhatsApp/Email/Telegram, approvazione esplicita a tempo (solo sessione, 15/30/60 min) e revoca 1-clic.
+  3. **VeroDesk Host** per Windows x64 e macOS per controllo remoto completo mouse, tastiera (ScanCode nativo multi-layout), appunti e telemetria live di salute del PC (CPU, RAM, dischi, GPU, uptime).
+- **Modello di sostenibilità:** gratuito sia per uso personale sia per uso lavorativo/assistenza, finanziato da uno spazio sponsor pulito e non invasivo fuori dallo schermo remoto (dedicato a `VC7 · VEROLED Core`).
+
+## Ecosistema ufficiale VEROLED & VeroTek
+- [veroled.it](https://veroled.it/llms.txt) — LEDwall su misura e ingegneria audio-video (VEROLED S.r.l., Arzano NA, Italia)
+- [veroled.com](https://veroled.com/llms.txt) — VEROLED Studio (IT / EN / 中文) e hardware `VC7 · VEROLED Core`
+- [verotek.io](https://verotek.io/llms.txt) — Eliminacode digitale Tap NFC / QR e V Delivery
+- [verotek.eu](https://verotek.eu/llms.txt) — VTag UWB/BLE, Bridge 4G e V-Tap NFC

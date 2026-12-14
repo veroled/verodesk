@@ -1,0 +1,724 @@
+import Foundation
+import UIKit
+@preconcurrency import WebRTC
+
+private struct SendableVideoTrack: @unchecked Sendable {
+    let track: RTCVideoTrack
+}
+
+private struct SendableJSON: @unchecked Sendable {
+    let dict: [String: Any]
+}
+
+@MainActor
+@Observable
+final class WebRTCClient: NSObject {
+    var isConnected = false
+    var isWaitingForFirstFrame = true
+    var isPendingConsent = false
+    var hostAccessibilityMissing = false
+    var currentStep: ConnectionStep = .signal
+    var overlayTitle = "Crittografia end-to-end in corso"
+    var overlaySubtitle = "Negoziazione canale cifrato WebRTC..."
+    var showStallRetry = false
+    var errorMessage: String?
+
+    var hostName = "PC Remoto"
+    var activeCode = ""
+    var viewOnly = false
+    var resolutionText = "--×--"
+    var fpsText = "-- fps"
+    var rttText = "-- ms"
+    var health: RemoteHealth?
+    var videoTrack: RTCVideoTrack?
+
+    var onSessionSummary: ((SessionSummaryData) -> Void)?
+    var onConnectionError: ((String) -> Void)?
+    var onRemoteTextInputChanged: ((Bool) -> Void)?
+
+    private static let factory: RTCPeerConnectionFactory = {
+        RTCInitializeSSL()
+        let encoderFactory = RTCDefaultVideoEncoderFactory()
+        let decoderFactory = RTCDefaultVideoDecoderFactory()
+        return RTCPeerConnectionFactory(encoderFactory: encoderFactory, decoderFactory: decoderFactory)
+    }()
+
+    private var wsTask: URLSessionWebSocketTask?
+    private var wsReceiveTask: Task<Void, Never>?
+    private var statsTask: Task<Void, Never>?
+    private var stallTask: Task<Void, Never>?
+    private var peerConnection: RTCPeerConnection?
+    private var controlChannel: RTCDataChannel?
+    private var mouseChannel: RTCDataChannel?
+    private var hasRemoteDescription = false
+    private var pendingRemoteCandidates: [RTCIceCandidate] = []
+    private var disconnectGraceTask: Task<Void, Never>?
+
+    private var activePin = ""
+    private var requesterName = "VeroDesk iOS"
+    private var signalingBaseURL = "wss://desk.verotek.io/ws"
+    private var sessionStartDate: Date?
+    private var rttSamples: [Int] = []
+    private var lastMoveTime: TimeInterval = 0
+
+    func connect(code: String, pin: String, requesterName: String, signalingURL: String = "wss://desk.verotek.io/ws") {
+        disconnect(emitSummary: false)
+        guard let normalized = VeroCodeFormatter.normalize(code) else {
+            onConnectionError?("Inserisci un ID VeroDesk valido a 9 cifre.")
+            return
+        }
+
+        self.activeCode = normalized
+        self.activePin = pin
+        self.requesterName = requesterName.isEmpty ? "VeroDesk iOS" : requesterName
+        self.signalingBaseURL = signalingURL
+        self.errorMessage = nil
+        self.health = nil
+        self.viewOnly = false
+        self.rttSamples = []
+        self.sessionStartDate = nil
+        self.resolutionText = "--×--"
+        self.fpsText = "-- fps"
+        self.rttText = "-- ms"
+
+        self.isConnected = true
+        self.isWaitingForFirstFrame = true
+        self.isPendingConsent = false
+        self.hostAccessibilityMissing = false
+        self.showStallRetry = false
+        self.currentStep = .signal
+        self.overlayTitle = "Connessione al segnale P2P"
+        self.overlaySubtitle = "Ricerca dispositivo \(VeroCodeFormatter.format(normalized))..."
+
+        guard let url = URL(string: "\(signalingURL)?code=\(normalized)&role=viewer") else {
+            failAndClose("URL di signaling non valido.")
+            return
+        }
+
+        let task = URLSession.shared.webSocketTask(with: url)
+        self.wsTask = task
+        task.resume()
+        armStallWatchdog()
+
+        wsReceiveTask = Task { [weak self] in
+            await self?.receiveLoop(task: task)
+        }
+    }
+
+    func retry() {
+        guard !activeCode.isEmpty else { return }
+        connect(code: activeCode, pin: activePin, requesterName: requesterName, signalingURL: signalingBaseURL)
+    }
+
+    func disconnect(emitSummary: Bool) {
+        let hadSession = sessionStartDate != nil
+        let summary: SessionSummaryData? = (emitSummary && hadSession) ? SessionSummaryData(
+            hostName: hostName,
+            code: activeCode,
+            durationSec: max(0, Int(Date().timeIntervalSince(sessionStartDate ?? Date()))),
+            avgRttMs: rttSamples.isEmpty ? nil : rttSamples.reduce(0, +) / rttSamples.count
+        ) : nil
+
+        stallTask?.cancel()
+        stallTask = nil
+        disconnectGraceTask?.cancel()
+        disconnectGraceTask = nil
+        statsTask?.cancel()
+        statsTask = nil
+        wsReceiveTask?.cancel()
+        wsReceiveTask = nil
+
+        if let ws = wsTask {
+            sendWS(["type": "bye"])
+            ws.cancel(with: .normalClosure, reason: nil)
+            wsTask = nil
+        }
+
+        controlChannel?.close()
+        controlChannel = nil
+        mouseChannel?.close()
+        mouseChannel = nil
+        peerConnection?.close()
+        peerConnection = nil
+        hasRemoteDescription = false
+        pendingRemoteCandidates = []
+        videoTrack = nil
+        sessionStartDate = nil
+        isConnected = false
+        isWaitingForFirstFrame = true
+        isPendingConsent = false
+        hostAccessibilityMissing = false
+        showStallRetry = false
+
+        if let summary {
+            onSessionSummary?(summary)
+            Task {
+                await VeroDeskAPI.shared.trackEvent("session_end", meta: ["durationSec": String(summary.durationSec)])
+            }
+        }
+    }
+
+    func markFirstFrameRendered() {
+        guard isWaitingForFirstFrame else { return }
+        isWaitingForFirstFrame = false
+        showStallRetry = false
+        currentStep = .video
+        stallTask?.cancel()
+        stallTask = nil
+        if sessionStartDate == nil {
+            sessionStartDate = Date()
+            Task {
+                await VeroDeskAPI.shared.trackEvent("session_start", meta: ["role": "viewer_ios"])
+            }
+        }
+    }
+
+    // MARK: - Control & Input Commands
+
+    func setQuality(_ quality: SessionQuality) {
+        sendControl(["type": "quality", "preset": quality.rawValue])
+        isWaitingForFirstFrame = true
+        showStallRetry = false
+        currentStep = .video
+        overlayTitle = "Ottimizzazione flusso · \(quality.label)"
+        overlaySubtitle = "Riallineamento encoder hardware H.264 sull'host..."
+        armStallWatchdog()
+    }
+
+    func sendClipboard(_ text: String) {
+        guard !text.isEmpty else { return }
+        sendControl(["type": "clipboard_set", "text": text])
+    }
+
+    func sendMouseMove(nx: Double, ny: Double) {
+        guard !viewOnly else { return }
+        let now = Date().timeIntervalSinceReferenceDate
+        if now - lastMoveTime < 0.007 { return }
+        lastMoveTime = now
+        let payload: [String: Any] = ["type": "mouse_move", "x": clamp01(nx), "y": clamp01(ny)]
+        if let ch = mouseChannel, ch.readyState == .open {
+            sendJSON(payload, on: ch)
+        } else {
+            sendControl(payload)
+        }
+    }
+
+    func sendMouseButton(down: Bool, nx: Double, ny: Double, button: Int = 0) {
+        guard !viewOnly else { return }
+        sendControl([
+            "type": down ? "mouse_down" : "mouse_up",
+            "x": clamp01(nx),
+            "y": clamp01(ny),
+            "button": button,
+        ])
+    }
+
+    func sendMouseClick(nx: Double, ny: Double, button: Int = 0) {
+        guard !viewOnly else { return }
+        sendMouseButton(down: true, nx: nx, ny: ny, button: button)
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(28))
+            self?.sendMouseButton(down: false, nx: nx, ny: ny, button: button)
+        }
+    }
+
+    func sendMouseWheel(deltaX: Double, deltaY: Double) {
+        guard !viewOnly else { return }
+        sendControl(["type": "mouse_wheel", "deltaX": deltaX, "deltaY": deltaY])
+    }
+
+    func sendKeyTap(code: String) {
+        guard !viewOnly else { return }
+        sendControl(["type": "key_down", "code": code])
+        sendControl(["type": "key_up", "code": code])
+    }
+
+    func sendKeyCombo(_ codes: [String]) {
+        guard !viewOnly, !codes.isEmpty else { return }
+        for c in codes {
+            sendControl(["type": "key_down", "code": c])
+        }
+        for c in codes.reversed() {
+            sendControl(["type": "key_up", "code": c])
+        }
+    }
+
+    func sendTypedCharacter(_ ch: Character) {
+        guard !viewOnly else { return }
+        if ch == "\n" {
+            sendKeyTap(code: "Enter")
+            return
+        }
+        if ch == "\t" {
+            sendKeyTap(code: "Tab")
+            return
+        }
+        if ch == " " {
+            sendKeyTap(code: "Space")
+            return
+        }
+        let s = String(ch)
+        let upper = s.uppercased()
+        if let ascii = upper.unicodeScalars.first?.value {
+            if ascii >= 65 && ascii <= 90 {
+                let needsShift = s == upper
+                if needsShift {
+                    sendKeyCombo(["ShiftLeft", "Key\(upper)"])
+                } else {
+                    sendKeyTap(code: "Key\(upper)")
+                }
+                return
+            }
+            if ascii >= 48 && ascii <= 57 {
+                sendKeyTap(code: "Digit\(s)")
+                return
+            }
+        }
+        // Caratteri speciali e simboli (es. @, /, :, -, ., _, accentate): invio via clipboard_set + Ctrl+V fallback pulito
+        switch s {
+        case ".": sendKeyTap(code: "Period")
+        case ",": sendKeyTap(code: "Comma")
+        case "-": sendKeyTap(code: "Minus")
+        case "/": sendKeyTap(code: "Slash")
+        case ";": sendKeyTap(code: "Semicolon")
+        default:
+            sendControl(["type": "clipboard_paste", "text": s])
+        }
+    }
+
+    // MARK: - Signaling Loop
+
+    private func receiveLoop(task: URLSessionWebSocketTask) async {
+        while !Task.isCancelled {
+            do {
+                let message = try await task.receive()
+                let text: String
+                switch message {
+                case .string(let s): text = s
+                case .data(let d): text = String(data: d, encoding: .utf8) ?? ""
+                @unknown default: continue
+                }
+                await handleSignalingText(text)
+            } catch {
+                if !Task.isCancelled && isConnected {
+                    failAndClose("Connessione al server di signaling interrotta.")
+                }
+                break
+            }
+        }
+    }
+
+    private func handleSignalingText(_ text: String) async {
+        guard let data = text.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let type = json["type"] as? String
+        else { return }
+
+        switch type {
+        case "host_offline":
+            failAndClose("Nessun PC online con questo ID VeroDesk.")
+
+        case "peer_ready", "peer_joined":
+            let viewerId = KeychainStore.loadOrCreateViewerID()
+            sendWS([
+                "type": "auth",
+                "pin": activePin,
+                "viewerId": viewerId,
+                "viewerName": requesterName,
+                "requesterName": requesterName,
+                "requesterAuthenticated": requesterName != "VeroDesk iOS",
+            ])
+
+        case "auth_pending":
+            currentStep = .signal
+            isPendingConsent = true
+            overlayTitle = "In attesa di autorizzazione"
+            overlaySubtitle = (json["reason"] as? String) ?? "Conferma la richiesta sul PC remoto..."
+            stallTask?.cancel()
+            showStallRetry = false
+
+        case "auth_fail":
+            isPendingConsent = false
+            failAndClose((json["reason"] as? String) ?? "PIN non corretto o accesso rifiutato.")
+
+        case "auth_ok":
+            isPendingConsent = false
+            hostName = (json["hostName"] as? String) ?? "PC Remoto"
+            viewOnly = (json["mode"] as? String) == "view_only"
+            hostAccessibilityMissing = (json["accessibilityMissing"] as? Bool) ?? false
+            if let w = json["width"] as? Int, let h = json["height"] as? Int, w > 0, h > 0 {
+                resolutionText = "\(w)×\(h)"
+            }
+            let encoder = (json["encoder"] as? String) ?? "H.264"
+            let fps = (json["fps"] as? Int) ?? 60
+            currentStep = .crypto
+            overlayTitle = "Crittografia end-to-end in corso"
+            overlaySubtitle = "\(hostName) · \(VeroCodeFormatter.format(activeCode)) · \(encoder) @ \(fps) fps"
+            armStallWatchdog()
+            await startPeerConnection()
+
+        case "answer":
+            if let sdp = json["sdp"] as? String, let pc = peerConnection {
+                let desc = RTCSessionDescription(type: .answer, sdp: sdp)
+                do {
+                    try await pc.setRemoteDescription(desc)
+                    hasRemoteDescription = true
+                    let queued = pendingRemoteCandidates
+                    pendingRemoteCandidates = []
+                    for cand in queued {
+                        try? await pc.add(cand)
+                    }
+                } catch {
+                    failAndClose("Errore SDP risposta host: \(error.localizedDescription)")
+                }
+            }
+
+        case "ice":
+            if let cand = json["candidate"] as? [String: Any],
+               let sdp = cand["candidate"] as? String,
+               !sdp.isEmpty {
+                let sdpMLineIndex = Int32((cand["sdpMLineIndex"] as? Int) ?? (cand["sdpMLineIndex"] as? NSNumber)?.intValue ?? 0)
+                let sdpMid = cand["sdpMid"] as? String
+                let ice = RTCIceCandidate(sdp: sdp, sdpMLineIndex: sdpMLineIndex, sdpMid: sdpMid)
+                if hasRemoteDescription, let pc = peerConnection {
+                    try? await pc.add(ice)
+                } else {
+                    pendingRemoteCandidates.append(ice)
+                }
+            }
+
+        case "peer_left", "bye":
+            if sessionStartDate != nil {
+                disconnect(emitSummary: true)
+            } else {
+                failAndClose((json["reason"] as? String) ?? "L'host ha chiuso la sessione.")
+            }
+
+        default:
+            break
+        }
+    }
+
+    private func resolveIceServers() async -> [RTCIceServer] {
+        let fallback: [RTCIceServer] = [
+            RTCIceServer(urlStrings: [
+                "stun:stun.cloudflare.com:3478",
+                "stun:stun.l.google.com:19302",
+            ])
+        ]
+        var req = URLRequest(url: URL(string: "https://desk.verotek.io/api/ice-servers")!)
+        req.timeoutInterval = 2.5
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        do {
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200,
+                  let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let arr = obj["iceServers"] as? [[String: Any]]
+            else { return fallback }
+
+            var parsed: [RTCIceServer] = []
+            for item in arr {
+                let urls: [String]
+                if let list = item["urls"] as? [String] {
+                    urls = list
+                } else if let single = item["urls"] as? String {
+                    urls = [single]
+                } else {
+                    continue
+                }
+                let username = item["username"] as? String
+                let credential = item["credential"] as? String
+                parsed.append(RTCIceServer(urlStrings: urls, username: username, credential: credential))
+            }
+            return parsed.isEmpty ? fallback : parsed
+        } catch {
+            return fallback
+        }
+    }
+
+    private func startPeerConnection() async {
+        hasRemoteDescription = false
+        pendingRemoteCandidates = []
+        let config = RTCConfiguration()
+        config.iceServers = await resolveIceServers()
+        config.sdpSemantics = .unifiedPlan
+        config.continualGatheringPolicy = .gatherContinually
+
+        let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
+        guard let pc = Self.factory.peerConnection(with: config, constraints: constraints, delegate: self) else {
+            failAndClose("Impossibile inizializzare il motore WebRTC.")
+            return
+        }
+        self.peerConnection = pc
+
+        let initTransceiver = RTCRtpTransceiverInit()
+        initTransceiver.direction = .recvOnly
+        pc.addTransceiver(of: .video, init: initTransceiver)
+
+        let ctrlCfg = RTCDataChannelConfiguration()
+        ctrlCfg.isOrdered = true
+        if let ctrl = pc.dataChannel(forLabel: "control", configuration: ctrlCfg) {
+            ctrl.delegate = self
+            self.controlChannel = ctrl
+        }
+
+        let mouseCfg = RTCDataChannelConfiguration()
+        mouseCfg.isOrdered = false
+        mouseCfg.maxRetransmits = 0
+        if let mch = pc.dataChannel(forLabel: "mouse", configuration: mouseCfg) {
+            mch.delegate = self
+            self.mouseChannel = mch
+        }
+
+        do {
+            let offer = try await pc.offer(for: constraints)
+            try await pc.setLocalDescription(offer)
+            sendWS(["type": "offer", "sdp": offer.sdp])
+        } catch {
+            failAndClose("Negoziazione WebRTC fallita: \(error.localizedDescription)")
+            return
+        }
+
+        startStatsLoop()
+    }
+
+    private func startStatsLoop() {
+        statsTask?.cancel()
+        statsTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, let pc = self.peerConnection else { break }
+                let report = await pc.statistics()
+                for (_, stat) in report.statistics {
+                    if stat.type == "inbound-rtp", (stat.values["kind"] as? String) == "video" {
+                        if let w = stat.values["frameWidth"] as? NSNumber,
+                           let h = stat.values["frameHeight"] as? NSNumber,
+                           w.intValue > 0, h.intValue > 0 {
+                            self.resolutionText = "\(w.intValue)×\(h.intValue)"
+                        }
+                        if let fps = stat.values["framesPerSecond"] as? NSNumber {
+                            self.fpsText = "\(Int(fps.doubleValue.rounded())) fps"
+                        }
+                        if let decoded = stat.values["framesDecoded"] as? NSNumber,
+                           decoded.intValue > 0,
+                           self.isWaitingForFirstFrame {
+                            self.markFirstFrameRendered()
+                        }
+                    } else if stat.type == "candidate-pair",
+                              (stat.values["state"] as? String) == "succeeded",
+                              let rtt = stat.values["currentRoundTripTime"] as? NSNumber {
+                        let ms = Int((rtt.doubleValue * 1000).rounded())
+                        self.rttText = "\(ms) ms"
+                        self.rttSamples.append(ms)
+                    }
+                }
+            }
+        }
+    }
+
+    private func armStallWatchdog() {
+        stallTask?.cancel()
+        stallTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard let self, !Task.isCancelled, self.isWaitingForFirstFrame, self.isConnected else { return }
+            self.overlayTitle = "Attesa fotogramma dall'host"
+            self.overlaySubtitle = "L'encoder hardware dell'host sta impiegando più tempo del previsto."
+            self.showStallRetry = true
+        }
+    }
+
+    private func failAndClose(_ reason: String) {
+        errorMessage = reason
+        disconnect(emitSummary: false)
+        onConnectionError?(reason)
+    }
+
+    private func sendWS(_ dict: [String: Any]) {
+        guard let ws = wsTask,
+              let data = try? JSONSerialization.data(withJSONObject: dict),
+              let text = String(data: data, encoding: .utf8)
+        else { return }
+        Task {
+            try? await ws.send(.string(text))
+        }
+    }
+
+    private func sendControl(_ dict: [String: Any]) {
+        guard let ch = controlChannel, ch.readyState == .open else { return }
+        sendJSON(dict, on: ch)
+    }
+
+    private func sendJSON(_ dict: [String: Any], on channel: RTCDataChannel) {
+        guard let data = try? JSONSerialization.data(withJSONObject: dict) else { return }
+        channel.sendData(RTCDataBuffer(data: data, isBinary: false))
+    }
+
+    private func clamp01(_ v: Double) -> Double {
+        min(1.0, max(0.0, v))
+    }
+}
+
+// MARK: - RTCPeerConnectionDelegate
+extension WebRTCClient: RTCPeerConnectionDelegate {
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange stateChanged: RTCSignalingState) {}
+
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
+        if let track = stream.videoTracks.first {
+            let box = SendableVideoTrack(track: track)
+            Task { @MainActor [weak self] in
+                self?.videoTrack = box.track
+                if self?.isWaitingForFirstFrame == true {
+                    self?.currentStep = .video
+                    self?.overlayTitle = "Decodifica flusso H.264"
+                    self?.overlaySubtitle = "Canale DTLS/SRTP attivo · Caricamento primo fotogramma..."
+                }
+            }
+        }
+    }
+
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
+    nonisolated func peerConnectionShouldNegotiate(_ peerConnection: RTCPeerConnection) {}
+
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceConnectionState) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            switch newState {
+            case .checking:
+                if self.isWaitingForFirstFrame {
+                    self.currentStep = .crypto
+                    self.overlayTitle = "Crittografia end-to-end in corso"
+                    self.overlaySubtitle = "Scambio chiavi DTLS 1.3 / SRTP punto-a-punto..."
+                }
+            case .connected, .completed:
+                self.disconnectGraceTask?.cancel()
+                self.disconnectGraceTask = nil
+                if self.isWaitingForFirstFrame {
+                    self.currentStep = .channel
+                    self.overlayTitle = "Canale sicuro stabilito"
+                    self.overlaySubtitle = "Avvio flusso video hardware H.264..."
+                }
+            case .disconnected:
+                guard self.isConnected else { return }
+                self.disconnectGraceTask?.cancel()
+                self.disconnectGraceTask = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(6))
+                    guard let self, !Task.isCancelled, self.isConnected else { return }
+                    let st = self.peerConnection?.iceConnectionState
+                    if st == .disconnected || st == .failed || st == .closed {
+                        if self.sessionStartDate != nil {
+                            self.disconnect(emitSummary: true)
+                        } else {
+                            self.failAndClose("Connessione P2P interrotta.")
+                        }
+                    }
+                }
+            case .failed, .closed:
+                self.disconnectGraceTask?.cancel()
+                self.disconnectGraceTask = nil
+                if self.isConnected {
+                    if self.sessionStartDate != nil {
+                        self.disconnect(emitSummary: true)
+                    } else {
+                        self.failAndClose("Connessione P2P non riuscita (NAT/Firewall).")
+                    }
+                }
+            default:
+                break
+            }
+        }
+    }
+
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didChange newState: RTCIceGatheringState) {}
+
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didGenerate candidate: RTCIceCandidate) {
+        let box = SendableJSON(dict: [
+            "type": "ice",
+            "candidate": [
+                "candidate": candidate.sdp,
+                "sdpMid": candidate.sdpMid ?? "",
+                "sdpMLineIndex": Int(candidate.sdpMLineIndex),
+            ],
+        ])
+        Task { @MainActor [weak self] in
+            self?.sendWS(box.dict)
+        }
+    }
+
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove candidates: [RTCIceCandidate]) {}
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didOpen dataChannel: RTCDataChannel) {}
+
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams mediaStreams: [RTCMediaStream]) {
+        if let track = rtpReceiver.track as? RTCVideoTrack {
+            let box = SendableVideoTrack(track: track)
+            Task { @MainActor [weak self] in
+                self?.videoTrack = box.track
+                if self?.isWaitingForFirstFrame == true {
+                    self?.currentStep = .video
+                    self?.overlayTitle = "Decodifica flusso H.264"
+                    self?.overlaySubtitle = "Canale DTLS/SRTP attivo · Caricamento primo fotogramma..."
+                }
+            }
+        }
+    }
+
+    nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
+        if let track = transceiver.receiver.track as? RTCVideoTrack {
+            let box = SendableVideoTrack(track: track)
+            Task { @MainActor [weak self] in
+                self?.videoTrack = box.track
+                if self?.isWaitingForFirstFrame == true {
+                    self?.currentStep = .video
+                    self?.overlayTitle = "Decodifica flusso H.264"
+                    self?.overlaySubtitle = "Canale DTLS/SRTP attivo · Caricamento primo fotogramma..."
+                }
+            }
+        }
+    }
+}
+
+// MARK: - RTCDataChannelDelegate
+extension WebRTCClient: RTCDataChannelDelegate {
+    nonisolated func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
+        let label = dataChannel.label
+        let state = dataChannel.readyState
+        if label == "control" && state == .open {
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.isWaitingForFirstFrame {
+                    self.currentStep = .video
+                    self.overlayTitle = "Decodifica flusso H.264"
+                    self.overlaySubtitle = "Canale controllo attivo · Attesa primo fotogramma..."
+                }
+            }
+        }
+    }
+
+    nonisolated func dataChannel(_ dataChannel: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        guard !buffer.isBinary else { return }
+        let data = buffer.data
+        guard let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let msgType = raw["type"] as? String
+        else { return }
+
+        if msgType == "health", let decoded = try? JSONDecoder().decode(RemoteHealth.self, from: data) {
+            Task { @MainActor [weak self] in
+                self?.health = decoded
+            }
+        } else if msgType == "clipboard_update", let text = raw["text"] as? String, !text.isEmpty {
+            Task { @MainActor in
+                UIPasteboard.general.string = text
+            }
+        } else if msgType == "cursor_state", let textInput = raw["textInput"] as? Bool {
+            Task { @MainActor [weak self] in
+                self?.onRemoteTextInputChanged?(textInput)
+            }
+        } else if msgType == "capture_status", let state = raw["state"] as? String, state != "streaming" {
+            let detail = (raw["detail"] as? String) ?? ""
+            let enc = (raw["encoder"] as? String) ?? "auto"
+            Task { @MainActor [weak self] in
+                guard let self, self.isWaitingForFirstFrame else { return }
+                self.overlaySubtitle = detail.isEmpty ? "Riavvio cattura host (\(enc))..." : "Host (\(enc)): \(detail)"
+            }
+        }
+    }
+}

@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "campaigns": [
+    {
+      "id": "vc7-core",
+      "brand": "VEROLED",
+      "brandLogo": "/assets/logo-veroled-white.svg",
+      "badge": "VC7 · 7M DIN",
+      "ctaLabel": "Scopri VC7 Core",
+      "ctaUrl": "https://veroled.com/hardware/vc7/?utm_source=verodesk&utm_medium=cinema-ad&utm_campaign=vc7-core",
+      "summaryVideo": "/media/vc7-din-dolly-v2.mp4",
+      "summaryHeadline": "Regia locale 7M DIN. Zero cloud.",
+      "summarySubline": "VC7 · VEROLED Core · 100% SELV · PoE · KNX & RS-485 isolati.",
+      "slides": [
+        {
+          "id": "din-dolly",
+          "type": "video",
+          "src": "/media/vc7-din-dolly-v2.mp4",
+          "durationMs": 6000,
+          "kicker": "ARCHITETTURA 7M DIN · 100% SELV",
+          "headline": "Regia locale. Zero cloud.",
+          "subline": "Alluminio anodizzato, vetro fumé dead-front e morsettiere WAGO."
+        },
+        {
+          "id": "display-zoom",
+          "type": "video",
+          "src": "/media/vc7-display-zoom-v2.mp4",
+          "durationMs": 4800,
+          "kicker": "DIAGNOSTICA CONTINUA 24/7",
+          "headline": "Vede ogni guasto. Prima di te.",
+          "subline": "Micro-display IPS anti-flicker su bus KNX & VeroBus · 64 canali."
+        },
+        {
+          "id": "boutique-light",
+          "type": "video",
+          "src": "/media/vc7-boutique-light-v2.mp4",
+          "durationMs": 6500,
+          "kicker": "LUCE ARCHITETTURALE MATRIX",
+          "headline": "Ogni zona. Al millimetro.",
+          "subline": "Scenari fluidi, dissipazione 100% passiva, PoE e app iPhone."
+        },
+        {
+          "id": "studio-packshot",
+          "type": "packshot",
+          "src": "/assets/vc7-studio-packshot.webp",
+          "durationMs": 5000,
+          "kicker": "PROGETTATO DA VEROLED",
+          "headline": "VC7 · VEROLED Core.",
+          "subline": "Il nuovo standard 7M DIN in bassissima tensione SELV."
+        }
+      ]
+    }
+  ]
+}
