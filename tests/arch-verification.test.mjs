@@ -216,12 +216,18 @@ test("SEO, Open Graph, robots.txt, sitemap.xml, llms.txt, landing /alternativa-a
   const llms = readFileSync(path.join(webRoot, "llms.txt"), "utf8");
   assert.match(llms, /desk\.verotek\.io/);
   assert.match(llms, /VC7 · VEROLED Core/);
+  assert.match(llms, /https:\/\/apps\.apple\.com\/it\/app\/verodesk\/id6846819014/);
+
+  assert.match(indexHtml, /<meta name="apple-itunes-app" content="app-id=6846819014"/);
+  assert.match(indexHtml, /https:\/\/apps\.apple\.com\/it\/app\/verodesk\/id6846819014/);
 
   const altHtml = readFileSync(path.join(webRoot, "alternativa-anydesk", "index.html"), "utf8");
   assert.match(altHtml, /<link rel="canonical" href="https:\/\/desk\.verotek\.io\/alternativa-anydesk\/"/);
   assert.match(altHtml, /src="\/assets\/verodesk-logo-white\.svg"/);
   assert.match(altHtml, /"@type":\s*"FAQPage"/);
   assert.match(altHtml, /src="https:\/\/telemetry\.veroled\.com\/t\.js"/);
+  assert.match(altHtml, /<meta name="apple-itunes-app" content="app-id=6846819014"/);
+  assert.match(altHtml, /https:\/\/apps\.apple\.com\/it\/app\/verodesk\/id6846819014/);
 
   const dmgScript = path.join(REPO_ROOT, "scripts", "build-dmg-mac.sh");
   assert.ok(existsSync(dmgScript), "scripts/build-dmg-mac.sh mancante");

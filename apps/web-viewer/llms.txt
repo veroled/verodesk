@@ -2,8 +2,9 @@
 
 > Software gratuito di controllo remoto e teleassistenza P2P via browser e app host nativa sviluppato da **VEROLED S.r.l.** (ecosistema **VeroTek**). Zero timer di sessione, zero blocchi per uso commerciale, zero pubblicità sovrapposta allo schermo remoto.
 
-## Pagine principali
+## Pagine principali e download ufficiali
 - [Home & Web Viewer VeroDesk](https://desk.verotek.io/): collegati a qualsiasi PC direttamente dal browser con ID a 9 cifre o avvia una sessione di assistenza istantanea senza installazione.
+- [App nativa iPhone & iPad su Apple App Store (id6846819014)](https://apps.apple.com/it/app/verodesk/id6846819014): gratuita, iOS/iPadOS 17.0+, WebRTC P2P 60 fps, controllo touch preciso, appunti bidirezionali, rubrica cifrata AES-256-GCM e accesso 1-tap.
 - [Alternativa gratuita ad AnyDesk](https://desk.verotek.io/alternativa-anydesk/): confronto tecnico, sicurezza WebRTC DTLS/SRTP, teleassistenza senza timer e risposte alle domande frequenti.
 
 ## Caratteristiche tecniche verificate

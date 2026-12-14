@@ -3,6 +3,7 @@
 Controllo remoto P2P gratuito, cifrato end-to-end (WebRTC DTLS/SRTP) a **60 fps** direttamente dal browser — per **Windows**, **macOS**, **Web** e **iOS/iPadOS** (`IT · EN · 中文 · AR`).
 
 - **Web Viewer ufficiale:** https://desk.verotek.io/
+- **App iPhone & iPad (Apple App Store, gratuita):** https://apps.apple.com/it/app/verodesk/id6846819014 (`io.verotek.desk`, iOS/iPadOS 17+)
 - **Zero timer, zero blocco uso commerciale, zero pubblicità sullo schermo remoto**
 - **Sicurezza host nativa:** conferma obbligatoria nuovi operatori (TOFU · *Consenti sempre / Solo ora / Rifiuta*), bordo perimetrale luminoso attivo con **Disconnetti 1-clic** e **Schermo Privacy** hardware (`WDA_EXCLUDEFROMCAPTURE` / `NSWindowSharingNone`)
 

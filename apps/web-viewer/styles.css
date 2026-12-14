@@ -1015,6 +1015,19 @@ h2 {
   border-color: #ffffff;
 }
 
+/* Apple App Store iOS/iPadOS official dark pill button */
+.btn-download-ios {
+  gap: 9px;
+  background: #000000;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.btn-download-ios:hover {
+  background: #16181d;
+  border-color: rgba(255, 255, 255, 0.52);
+}
+
 .download-section {
   margin-top: 28px;
   padding-top: 24px;
