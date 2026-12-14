@@ -247,9 +247,23 @@ async function flushRemoteClipboardToLocal(showFlash = true) {
 }
 
 let lastLocalClipSent = "";
+const isSafariBrowser = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent || "");
+
+async function canReadClipboardSilently() {
+  if (isSafariBrowser) return false;
+  if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") return false;
+  if (!navigator.permissions || typeof navigator.permissions.query !== "function") return false;
+  try {
+    const status = await navigator.permissions.query({ name: "clipboard-read" });
+    return status?.state === "granted";
+  } catch {
+    return false;
+  }
+}
 
 async function syncLocalClipboardToRemote(force = false) {
   if (viewSession.classList.contains("hidden") || viewOnlySession || !dc || dc.readyState !== "open") return false;
+  if (!force && !(await canReadClipboardSilently())) return false;
   if (!navigator.clipboard || typeof navigator.clipboard.readText !== "function") return false;
   try {
     const text = await navigator.clipboard.readText();
@@ -1242,16 +1256,18 @@ stage.addEventListener("keydown", (ev) => {
     return;
   }
 
-  // 1b. Su Mac: anche se l'utente preme Ctrl+V (es. in PowerShell Windows), sincronizza prima gli appunti Mac -> Windows
+  // 1b. Su Mac: anche se l'utente preme Ctrl+V (es. in PowerShell Windows), evita il bollone WebKit "Incolla" su Safari
   if (isLocalMac && ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.code === "KeyV") {
     ev.preventDefault();
     sendControl({ type: "key_up", code: "ControlLeft" });
     (async () => {
       let text = "";
-      try {
-        text = (await navigator.clipboard.readText()) || "";
-      } catch {
-        // Safari puo bloccare readText: incolla comunque
+      if (await canReadClipboardSilently()) {
+        try {
+          text = (await navigator.clipboard.readText()) || "";
+        } catch {
+          // ignore
+        }
       }
       sendRemotePasteCombo(text);
       if (text) flashClipboardButton("Incollato ✓", false);
