@@ -348,15 +348,15 @@ struct SessionView: View {
         let screenX = (baseX - cx) * zoomScale + cx + panOffset.width
         let screenY = (baseY - cy) * zoomScale + cy + panOffset.height
 
-        let arrowW: CGFloat = 14
-        let arrowH: CGFloat = 21
+        let arrowW: CGFloat = 11
+        let arrowH: CGFloat = 16.5
 
-        // Puntatore freccia desktop autentico (punta esatta 0,0 su screenX/screenY; visibile anche a riposo)
+        // Puntatore freccia desktop compatto bianco (11×16.5 pt, bordo sottile nero leggibile su ogni sfondo)
         return ZStack {
             MouseArrowShape()
-                .fill(Color.black)
+                .fill(Color.white)
             MouseArrowShape()
-                .stroke(Color.white, style: StrokeStyle(lineWidth: 1.35, lineCap: .round, lineJoin: .round))
+                .stroke(Color.black.opacity(0.85), style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
         }
         .frame(width: arrowW, height: arrowH)
         .phaseAnimator([false, true], trigger: clickPulseCounter) { content, active in
@@ -364,7 +364,7 @@ struct SessionView: View {
         } animation: { _ in
             .easeOut(duration: 0.09)
         }
-        .shadow(color: Color.black.opacity(0.55), radius: 2, x: 0, y: 1)
+        .shadow(color: Color.black.opacity(0.45), radius: 1.8, x: 0, y: 1)
         .position(x: screenX + arrowW / 2, y: screenY + arrowH / 2)
         .allowsHitTesting(false)
     }
