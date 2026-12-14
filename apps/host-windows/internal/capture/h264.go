@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -222,23 +221,6 @@ func DetectEncoder(preferred string) string {
 	return "x264"
 }
 
-var (
-	avfScreenRe = regexp.MustCompile(`\[(\d+)\]\s+Capture screen 0`)
-)
-
-// detectMacScreenInput rileva dinamicamente l'indice avfoundation di "Capture screen 0" su macOS.
-// Non viene mai cachato con sync.Once perche' Continuity Camera (iPhone vicino al Mac) sposta gli indici a runtime!
-func detectMacScreenInput() string {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, ResolveFFmpegPath(), "-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", "")
-	out, _ := cmd.CombinedOutput()
-	if m := avfScreenRe.FindStringSubmatch(string(out)); len(m) == 2 {
-		return m[1] + ":none"
-	}
-	return "Capture screen 0:none"
-}
-
 // BuildFFmpegArgs costruisce gli argomenti FFmpeg ottimizzati per bassa latenza WebRTC (Windows + macOS).
 func BuildFFmpegArgs(cfg Config) []string {
 	fps := cfg.FPS
@@ -259,10 +241,8 @@ func BuildFFmpegArgs(cfg Config) []string {
 	enc := strings.ToLower(cfg.Encoder)
 	inp := strings.ToLower(cfg.Input)
 	if goos == "darwin" {
-		screenInput := "1:none"
-		if runtime.GOOS == "darwin" {
-			screenInput = detectMacScreenInput()
-		}
+		// Usa direttamente il nome logico "Capture screen 0:none": immune agli spostamenti di indice Continuity Camera
+		// e azzera i 5s di blocco sincrono di ffmpeg -list_devices sui dispositivi Apple vicini.
 		base = []string{
 			"-hide_banner",
 			"-loglevel", "warning",
@@ -272,7 +252,7 @@ func BuildFFmpegArgs(cfg Config) []string {
 			"-framerate", fpsStr,
 			"-pixel_format", "uyvy422",
 			"-capture_cursor", "1",
-			"-i", screenInput,
+			"-i", "Capture screen 0:none",
 		}
 	} else if inp == "gdigrab" {
 		// Fallback universale Windows GDI (funziona anche quando DXGI/AMF fallisce o va in stallo)
@@ -310,7 +290,7 @@ func BuildFFmpegArgs(cfg Config) []string {
 	switch enc {
 	case "videotoolbox":
 		return append(base,
-			"-vf", fmt.Sprintf("setpts=PTS-STARTPTS,fps=%d,format=nv12", fps),
+			"-vf", fmt.Sprintf("setpts=PTS-STARTPTS,scale=min(1920\\,iw):-2,fps=%d,format=nv12", fps),
 			"-c:v", "h264_videotoolbox",
 			"-realtime", "true",
 			"-allow_sw", "1",
@@ -382,6 +362,25 @@ func BuildFFmpegArgs(cfg Config) []string {
 		if inp == "gdigrab" {
 			return append(base,
 				"-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p",
+				"-c:v", "libx264",
+				"-preset", "ultrafast",
+				"-tune", "zerolatency",
+				"-profile:v", "baseline",
+				"-b:v", bitrate,
+				"-maxrate", bitrate,
+				"-bufsize", "2M",
+				"-bf", "0",
+				"-g", fmt.Sprintf("%d", fps*2),
+				"-force_key_frames", "expr:gte(t,n_forced*2)",
+				"-x264-params", "aud=1:repeat-headers=1",
+				"-flush_packets", "1",
+				"-f", "h264",
+				"pipe:1",
+			)
+		}
+		if goos == "darwin" {
+			return append(base,
+				"-vf", fmt.Sprintf("setpts=PTS-STARTPTS,scale=min(1920\\,iw):-2,fps=%d,format=yuv420p", fps),
 				"-c:v", "libx264",
 				"-preset", "ultrafast",
 				"-tune", "zerolatency",

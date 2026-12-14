@@ -46,10 +46,10 @@ fi
 # Ri-firma sul percorso finale se e' presente un certificato Apple nel Portachiavi
 SIGN_ID="${VERODESK_SIGN_IDENTITY:-}"
 if [ -z "$SIGN_ID" ]; then
-  SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application:/ {print $2; exit}')"
+  SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application:/ {if (!f) {print $2; f=1}}')"
 fi
 if [ -z "$SIGN_ID" ]; then
-  SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development:/ {print $2; exit}')"
+  SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development:/ {if (!f) {print $2; f=1}}')"
 fi
 if [ -n "$SIGN_ID" ]; then
   codesign --force --deep --options runtime --timestamp=none --identifier "$BUNDLE_ID" --sign "$SIGN_ID" "$DST_APP"
@@ -98,6 +98,8 @@ cat > "$PLIST" <<EOF
   <true/>
   <key>KeepAlive</key>
   <true/>
+  <key>ProcessType</key>
+  <string>Interactive</string>
   <key>StandardOutPath</key>
   <string>$CFG_DIR/stdout.log</string>
   <key>StandardErrorPath</key>

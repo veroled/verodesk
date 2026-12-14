@@ -225,7 +225,9 @@ func main() {
 	osLabel := "Windows"
 	if runtime.GOOS == "darwin" {
 		osLabel = "macOS"
+		scOK := input.CheckScreenCapturePermission()
 		axOK := input.CheckAccessibilityPermission(true)
+		log.Printf("[input] Registrazione schermo macOS (CGPreflightScreenCaptureAccess): %v", scOK)
 		log.Printf("[input] Accessibilita macOS (AXIsProcessTrusted): %v", axOK)
 		if !axOK {
 			go func() {

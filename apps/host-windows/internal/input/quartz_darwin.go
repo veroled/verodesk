@@ -56,6 +56,10 @@ static int vdCheckAccessibility(int prompt) {
     return trusted ? 1 : 0;
 }
 
+static int vdCheckScreenCapture(void) {
+    return CGPreflightScreenCaptureAccess() ? 1 : 0;
+}
+
 static int vdIsTextInputFocused(void) {
     AXUIElementRef sysWide = AXUIElementCreateSystemWide();
     if (sysWide == NULL) return 0;
@@ -154,6 +158,11 @@ func CheckAccessibilityPermission(prompt bool) bool {
 		p = 1
 	}
 	return C.vdCheckAccessibility(p) != 0
+}
+
+// CheckScreenCapturePermission verifica il permesso Registrazione schermo macOS (CGPreflightScreenCaptureAccess).
+func CheckScreenCapturePermission() bool {
+	return C.vdCheckScreenCapture() != 0
 }
 
 // IsTextInputFocused restituisce true se su macOS il controllo focalizzato e' un campo di testo modificabile.
@@ -320,10 +329,13 @@ func GetClipboardText() (string, error) {
 	return string(out), nil
 }
 
-// WakeDisplay dichiara attivita' utente per svegliare subito lo schermo macOS da display-sleep.
+// WakeDisplay dichiara attivita' utente in background per svegliare subito lo schermo macOS senza bloccare l'avvio video.
 func WakeDisplay() {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	_ = exec.CommandContext(ctx, "caffeinate", "-u", "-t", "2").Run()
+	cmd := exec.Command("caffeinate", "-u", "-t", "1")
+	if err := cmd.Start(); err == nil {
+		go func() {
+			_ = cmd.Wait()
+		}()
+	}
 }
 

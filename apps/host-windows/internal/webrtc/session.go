@@ -418,6 +418,12 @@ func (a *HostAgent) startWebRTC(parentCtx context.Context, offerSDP string) erro
 	var startCaptureOnce sync.Once
 	startCapture := func() {
 		startCaptureOnce.Do(func() {
+			a.sessMu.Lock()
+			active := (a.pc == pc)
+			a.sessMu.Unlock()
+			if !active {
+				return
+			}
 			input.WakeDisplay()
 			if !a.opts.DisableOverlay && a.overlay != nil {
 				a.overlay.Start(func() {
@@ -575,6 +581,10 @@ func (a *HostAgent) startWebRTC(parentCtx context.Context, offerSDP string) erro
 
 func (a *HostAgent) restartCapture(parentCtx context.Context, videoTrack *webrtc.TrackLocalStaticSample, fps int, bitrate string) {
 	a.sessMu.Lock()
+	if a.pc == nil || a.videoTrack != videoTrack {
+		a.sessMu.Unlock()
+		return
+	}
 	if a.capStop != nil {
 		a.capStop()
 	}

@@ -101,6 +101,11 @@ func CheckAccessibilityPermission(prompt bool) bool {
 	return true
 }
 
+// CheckScreenCapturePermission su Windows non richiede consenso TCC dedicato.
+func CheckScreenCapturePermission() bool {
+	return true
+}
+
 type comGUID struct {
 	data1 uint32
 	data2 uint16
