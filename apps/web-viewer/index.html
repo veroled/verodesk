@@ -552,6 +552,8 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
           <option value="light">Leggera 3M</option>
         </select>
         <button type="button" id="btnPrivacyScreen" class="hud-btn" title="Oscura fisicamente il monitor del PC remoto durante la sessione" data-i18n="btnPrivacyScreen">Schermo privacy</button>
+        <button type="button" id="btnScreenshot" class="hud-btn" title="Copia screenshot schermo remoto negli appunti (Ctrl+Shift+S · Alt+S · Ctrl+Alt+A)">Screenshot</button>
+        <button type="button" id="btnSnip" class="hud-btn" title="Ritaglia un'area dello schermo remoto negli appunti (Alt+Shift+S)">Ritaglia</button>
         <button type="button" id="btnClipboard" class="hud-btn" data-i18n="btnClipboard">Appunti</button>
         <button type="button" id="btnFullscreen" class="hud-btn" data-i18n="btnFullscreen">Schermo intero</button>
         <button type="button" id="btnDisconnect" class="hud-btn hud-btn-danger" data-i18n="btnDisconnect">Disconnetti</button>
@@ -616,11 +618,52 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
             Apri guida facile BIOS (passo-passo)
           </button>
         </div>
+
+        <div id="hActionsCard" class="metric-card quick-actions-card">
+          <div class="metric-top">
+            <span>Azioni rapide PC</span>
+            <span class="metric-sub">Solo comandi sicuri</span>
+          </div>
+          <div class="quick-actions-grid">
+            <button type="button" class="btn-auth qa-btn" data-sys-action="task_manager" id="qaTaskMgr">Gestione Attività</button>
+            <button type="button" class="btn-auth qa-btn" data-sys-action="terminal" id="qaTerminal">Terminale</button>
+            <button type="button" class="btn-auth qa-btn" data-sys-action="restart_shell" id="qaRestartShell">Riavvia Esplora</button>
+            <button type="button" class="btn-auth qa-btn" data-sys-action="lock_screen" id="qaLockScreen">Blocca schermo</button>
+          </div>
+          <div id="hActionStatus" class="metric-sub qa-status hidden"></div>
+        </div>
+
+        <div id="hEventsCard" class="metric-card events-health-card">
+          <div class="metric-top">
+            <span>Registro Eventi (Crash &amp; Sistema)</span>
+            <span id="hEventsBadge" class="health-badge">On-demand</span>
+          </div>
+          <div class="events-filter-row" role="tablist" aria-label="Filtro Registro Eventi">
+            <button type="button" class="ev-filter-btn is-active" data-ev-filter="crash">Crash &amp; Riavvii</button>
+            <button type="button" class="ev-filter-btn" data-ev-filter="errors">Errori</button>
+            <button type="button" class="ev-filter-btn" data-ev-filter="system">Sistema</button>
+            <button type="button" id="btnRefreshEvents" class="ev-refresh-btn" title="Aggiorna Registro Eventi" aria-label="Aggiorna Registro Eventi">↻</button>
+          </div>
+          <div id="hEventsSummary" class="events-summary">Apri o scegli un filtro per leggere gli ultimi eventi del PC remoto.</div>
+          <div id="hEventsList" class="events-list"></div>
+          <div class="events-footer-actions">
+            <button type="button" id="btnCopyEventsReport" class="btn-auth">Copia report eventi</button>
+            <button type="button" id="btnCopyFullDiag" class="btn-primary">Copia diagnostica completa</button>
+          </div>
+        </div>
       </div>
     </aside>
 
     <div id="stage" class="stage" tabindex="0">
       <video id="remoteVideo" autoplay playsinline muted></video>
+      <div id="snipOverlay" class="snip-overlay hidden" aria-hidden="true">
+        <div class="snip-hint">Trascina per ritagliare e copiare negli appunti · Esc per annullare</div>
+        <div id="snipRect" class="snip-rect hidden"></div>
+      </div>
+      <div id="sessionToast" class="session-toast hidden" role="status" aria-live="polite">
+        <span id="sessionToastText"></span>
+        <button type="button" id="sessionToastAction" class="session-toast-btn hidden"></button>
+      </div>
       <div id="videoOverlay" class="video-overlay vc7-ignition" role="status" aria-live="polite">
         <div class="vc7-deadfront">
           <div class="vc7-logo-stage">

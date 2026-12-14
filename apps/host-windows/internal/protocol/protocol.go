@@ -94,15 +94,18 @@ type SignalMessage struct {
 
 // ControlMessage rappresenta un evento di controllo ricevuto via WebRTC DataChannel.
 type ControlMessage struct {
-	Type   string  `json:"type"`
-	X      float64 `json:"x,omitempty"`
-	Y      float64 `json:"y,omitempty"`
-	Button int     `json:"button,omitempty"`
-	DeltaX float64 `json:"deltaX,omitempty"`
-	DeltaY float64 `json:"deltaY,omitempty"`
+	Type    string  `json:"type"`
+	X       float64 `json:"x,omitempty"`
+	Y       float64 `json:"y,omitempty"`
+	Button  int     `json:"button,omitempty"`
+	DeltaX  float64 `json:"deltaX,omitempty"`
+	DeltaY  float64 `json:"deltaY,omitempty"`
 	Code    string  `json:"code,omitempty"`
 	Text    string  `json:"text,omitempty"`
 	Preset  string  `json:"preset,omitempty"`
 	Enabled bool    `json:"enabled,omitempty"`
+	Filter  string  `json:"filter,omitempty"`
+	Hours   int     `json:"hours,omitempty"`
+	Action  string  `json:"action,omitempty"`
 }
 

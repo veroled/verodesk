@@ -80,11 +80,30 @@ const devWolRelayInput = document.getElementById("devWolRelayInput");
 
 const qualitySelect = document.getElementById("qualitySelect");
 const btnPrivacyScreen = document.getElementById("btnPrivacyScreen");
+const btnScreenshot = document.getElementById("btnScreenshot");
+const btnSnip = document.getElementById("btnSnip");
 const btnClipboard = document.getElementById("btnClipboard");
 const btnFullscreen = document.getElementById("btnFullscreen");
 const btnDisconnect = document.getElementById("btnDisconnect");
 const btnReconnect = document.getElementById("btnReconnect");
 const btnBackHome = document.getElementById("btnBackHome");
+
+const hActionsCard = document.getElementById("hActionsCard");
+const qaTaskMgr = document.getElementById("qaTaskMgr");
+const qaRestartShell = document.getElementById("qaRestartShell");
+const hActionStatus = document.getElementById("hActionStatus");
+const hEventsCard = document.getElementById("hEventsCard");
+const hEventsBadge = document.getElementById("hEventsBadge");
+const hEventsSummary = document.getElementById("hEventsSummary");
+const hEventsList = document.getElementById("hEventsList");
+const btnRefreshEvents = document.getElementById("btnRefreshEvents");
+const btnCopyEventsReport = document.getElementById("btnCopyEventsReport");
+const btnCopyFullDiag = document.getElementById("btnCopyFullDiag");
+const snipOverlay = document.getElementById("snipOverlay");
+const snipRect = document.getElementById("snipRect");
+const sessionToast = document.getElementById("sessionToast");
+const sessionToastText = document.getElementById("sessionToastText");
+const sessionToastAction = document.getElementById("sessionToastAction");
 
 const sumCode = document.getElementById("sumCode");
 const sumDuration = document.getElementById("sumDuration");
@@ -127,6 +146,16 @@ let mobileAutoZoomed = false;
 let lastWolInfo = null;
 let lastWolSyncedKey = "";
 let wolPollTimer = null;
+let lastHealthSnapshot = null;
+let lastEventsReport = null;
+let currentEventsFilter = "crash";
+let eventsRequestedInSession = false;
+let eventsTimeoutTimer = null;
+let toastTimer = null;
+let lastShotBlob = null;
+let lastShotFilename = "";
+let snipActive = false;
+let snipStartClient = null;
 
 function isCoarseTouchDevice() {
   return Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
@@ -496,6 +525,7 @@ function metricLevel(pct) {
 }
 
 function renderHealth(h) {
+  lastHealthSnapshot = h;
   const st = h.status || "ok";
   hudHealthDot.className = `health-dot ${st}`;
   hudCpuMini.textContent = `${Math.round(h.cpuPercent || 0)}%`;
@@ -689,6 +719,18 @@ function closeWolGuideModal() {
 
 function teardown(showSummaryScreen = false, reason = "") {
   healthDrawer.classList.add("hidden");
+  exitSnipMode();
+  lastHealthSnapshot = null;
+  lastEventsReport = null;
+  eventsRequestedInSession = false;
+  if (eventsTimeoutTimer) {
+    clearTimeout(eventsTimeoutTimer);
+    eventsTimeoutTimer = null;
+  }
+  if (hActionStatus) {
+    hActionStatus.classList.add("hidden");
+    hActionStatus.textContent = "";
+  }
   waitingForVideoFrame = false;
   viewOnlySession = false;
   remoteOS = "";
@@ -830,6 +872,10 @@ async function startPeerConnection() {
         }
       } else if (msg.type === "cursor_state" && typeof msg.textInput === "boolean") {
         applyMobileTypingZoom(msg.textInput);
+      } else if (msg.type === "events_list") {
+        renderEventsReport(msg);
+      } else if (msg.type === "action_result") {
+        handleActionResult(msg);
       } else if (msg.type === "capture_status") {
         if (msg.state === "streaming") {
           lastCaptureDetail = "";
@@ -995,6 +1041,7 @@ function connect(codeDigits, pin) {
         remoteHostHasNewProtocol = Boolean(msg.os);
         lastCaptureDetail = "";
         remoteOS = inferRemoteOS(msg.os, msg.encoder, msg.hostName);
+        updateQuickActionsForOS();
         hudHostName.textContent = viewOnlySession
           ? `${msg.hostName || "Schermo condiviso"} (Sola visione)`
           : msg.accessibilityMissing
@@ -1131,13 +1178,578 @@ btnClipboard.addEventListener("click", async () => {
   stage.focus();
 });
 
+function showSessionToast(message, variant = "ok", actionLabel = "", actionFn = null) {
+  if (!sessionToast || !sessionToastText) return;
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+  sessionToastText.textContent = message;
+  sessionToast.classList.remove("hidden", "is-ok", "is-warn");
+  sessionToast.classList.add(variant === "warn" ? "is-warn" : "is-ok");
+  if (sessionToastAction) {
+    if (actionLabel && typeof actionFn === "function") {
+      sessionToastAction.textContent = actionLabel;
+      sessionToastAction.classList.remove("hidden");
+      sessionToastAction.onclick = () => {
+        actionFn();
+        sessionToast.classList.add("hidden");
+      };
+    } else {
+      sessionToastAction.classList.add("hidden");
+      sessionToastAction.onclick = null;
+    }
+  }
+  toastTimer = setTimeout(() => {
+    sessionToast.classList.add("hidden");
+  }, actionLabel ? 5200 : 2800);
+}
+
+function triggerBlobDownload(blob, filename) {
+  if (!blob) return;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename || "verodesk-screenshot.png";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function copyPlainText(text) {
+  if (!text) return false;
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
+}
+
+function getRenderedVideoBox() {
+  const rect = remoteVideo.getBoundingClientRect();
+  const vw = remoteVideo.videoWidth;
+  const vh = remoteVideo.videoHeight;
+  if (!rect.width || !rect.height || !vw || !vh) return null;
+  const videoAspect = vw / vh;
+  const elemAspect = rect.width / rect.height;
+  let renderW = rect.width;
+  let renderH = rect.height;
+  let offsetX = 0;
+  let offsetY = 0;
+  if (elemAspect > videoAspect) {
+    renderW = rect.height * videoAspect;
+    offsetX = (rect.width - renderW) / 2;
+  } else {
+    renderH = rect.width / videoAspect;
+    offsetY = (rect.height - renderH) / 2;
+  }
+  return { left: rect.left + offsetX, top: rect.top + offsetY, width: renderW, height: renderH, vw, vh };
+}
+
+function flashHudButton(btn, label) {
+  if (!btn) return;
+  const orig = btn.dataset.origLabel || btn.textContent;
+  btn.dataset.origLabel = orig;
+  btn.textContent = label;
+  btn.classList.add("is-flash");
+  setTimeout(() => {
+    btn.textContent = btn.dataset.origLabel || orig;
+    btn.classList.remove("is-flash");
+  }, 1600);
+}
+
+function captureRemoteScreenshot(cropNorm = null) {
+  if (viewSession.classList.contains("hidden")) return;
+  const vw = remoteVideo?.videoWidth || 0;
+  const vh = remoteVideo?.videoHeight || 0;
+  if (!vw || !vh) {
+    showSessionToast("Attendi il primo fotogramma video prima di fare uno screenshot.", "warn");
+    return;
+  }
+
+  let sx = 0;
+  let sy = 0;
+  let sw = vw;
+  let sh = vh;
+  if (cropNorm) {
+    sx = Math.max(0, Math.min(vw - 1, Math.round(cropNorm.x0 * vw)));
+    sy = Math.max(0, Math.min(vh - 1, Math.round(cropNorm.y0 * vh)));
+    sw = Math.max(8, Math.min(vw - sx, Math.round((cropNorm.x1 - cropNorm.x0) * vw)));
+    sh = Math.max(8, Math.min(vh - sy, Math.round((cropNorm.y1 - cropNorm.y0) * vh)));
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.drawImage(remoteVideo, sx, sy, sw, sh, 0, 0, sw, sh);
+
+  // Effetto flash fotografico sul canvas remoto
+  stage.classList.remove("is-screenshot-flash");
+  void stage.offsetWidth;
+  stage.classList.add("is-screenshot-flash");
+  setTimeout(() => stage.classList.remove("is-screenshot-flash"), 300);
+
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const hostSlug = String(hudHostName?.textContent || "pc").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "pc";
+  const filename = `verodesk-${hostSlug}-${stamp}.png`;
+
+  const blobPromise = new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) {
+        lastShotBlob = blob;
+        lastShotFilename = filename;
+        resolve(blob);
+      } else {
+        reject(new Error("Impossibile codificare PNG"));
+      }
+    }, "image/png");
+  });
+
+  const isCrop = Boolean(cropNorm);
+  const labelDims = `${sw}×${sh}`;
+
+  // Passa direttamente la Promise a ClipboardItem nella gesture sincrona: funziona anche su Safari macOS/iOS!
+  if (navigator.clipboard && typeof navigator.clipboard.write === "function" && typeof ClipboardItem === "function") {
+    const item = new ClipboardItem({ "image/png": blobPromise });
+    navigator.clipboard.write([item]).then(
+      () => {
+        flashHudButton(isCrop ? btnSnip : btnScreenshot, "Copiato ✓");
+        showSessionToast(
+          `${isCrop ? "Ritaglio" : "Screenshot"} copiato negli appunti (${labelDims})`,
+          "ok",
+          "Scarica PNG",
+          () => triggerBlobDownload(lastShotBlob, lastShotFilename)
+        );
+      },
+      async () => {
+        try {
+          const blob = await blobPromise;
+          triggerBlobDownload(blob, filename);
+          flashHudButton(isCrop ? btnSnip : btnScreenshot, "Salvato ✓");
+          showSessionToast(`Appunti immagini bloccati dal browser · Salvato ${filename} (${labelDims})`, "warn");
+        } catch {
+          showSessionToast("Errore durante la cattura dello screenshot.", "warn");
+        }
+      }
+    );
+  } else {
+    blobPromise.then(
+      (blob) => {
+        triggerBlobDownload(blob, filename);
+        flashHudButton(isCrop ? btnSnip : btnScreenshot, "Salvato ✓");
+        showSessionToast(`Screenshot salvato: ${filename} (${labelDims})`, "ok");
+      },
+      () => showSessionToast("Errore durante la cattura dello screenshot.", "warn")
+    );
+  }
+}
+
+function enterSnipMode() {
+  if (!snipOverlay || viewSession.classList.contains("hidden")) return;
+  if (!remoteVideo?.videoWidth) {
+    showSessionToast("Attendi il video remoto prima di ritagliare.", "warn");
+    return;
+  }
+  snipActive = true;
+  snipStartClient = null;
+  snipOverlay.classList.remove("hidden");
+  snipRect?.classList.add("hidden");
+  btnSnip?.classList.add("is-active");
+}
+
+function exitSnipMode() {
+  snipActive = false;
+  snipStartClient = null;
+  snipOverlay?.classList.add("hidden");
+  snipRect?.classList.add("hidden");
+  btnSnip?.classList.remove("is-active");
+}
+
+function updateQuickActionsForOS() {
+  if (hActionsCard) {
+    hActionsCard.classList.toggle("hidden", viewOnlySession);
+  }
+  const isMacHost = remoteOS === "darwin";
+  if (qaTaskMgr) qaTaskMgr.textContent = isMacHost ? "Monitoraggio Attività" : "Gestione Attività";
+  if (qaRestartShell) qaRestartShell.textContent = isMacHost ? "Riavvia Finder" : "Riavvia Esplora";
+}
+
+function handleActionResult(msg) {
+  const ok = Boolean(msg.ok);
+  const text = msg.message || (ok ? "Azione eseguita." : "Azione non riuscita.");
+  if (hActionStatus) {
+    hActionStatus.textContent = text;
+    hActionStatus.classList.remove("hidden", "is-err");
+    if (!ok) hActionStatus.classList.add("is-err");
+  }
+  showSessionToast(text, ok ? "ok" : "warn");
+}
+
+function requestRemoteEvents(filter = currentEventsFilter) {
+  currentEventsFilter = filter || "crash";
+  eventsRequestedInSession = true;
+  document.querySelectorAll(".ev-filter-btn").forEach((b) => {
+    b.classList.toggle("is-active", b.dataset.evFilter === currentEventsFilter);
+  });
+  if (!dc || dc.readyState !== "open") {
+    if (hEventsSummary) hEventsSummary.textContent = "Connessione P2P non attiva.";
+    return;
+  }
+  if (hEventsBadge) {
+    hEventsBadge.textContent = "Caricamento…";
+    hEventsBadge.className = "health-badge";
+  }
+  if (hEventsSummary) {
+    hEventsSummary.className = "events-summary";
+    hEventsSummary.textContent = "Lettura del Registro Eventi dal PC remoto in corso…";
+  }
+  if (eventsTimeoutTimer) clearTimeout(eventsTimeoutTimer);
+  eventsTimeoutTimer = setTimeout(() => {
+    eventsTimeoutTimer = null;
+    if (hEventsBadge && hEventsBadge.textContent === "Caricamento…") {
+      hEventsBadge.textContent = "Aggiorna Host";
+      hEventsBadge.className = "health-badge warn";
+      if (hEventsSummary) {
+        hEventsSummary.className = "events-summary is-warn";
+        hEventsSummary.textContent = "Il PC remoto non ha risposto alla richiesta eventi: aggiorna VeroDesk Host per abilitare il Registro Eventi live.";
+      }
+    }
+  }, 8500);
+
+  const hours = currentEventsFilter === "crash" ? 72 : 24;
+  sendControl({ type: "events_get", filter: currentEventsFilter, hours });
+}
+
+function renderEventsReport(rep) {
+  if (eventsTimeoutTimer) {
+    clearTimeout(eventsTimeoutTimer);
+    eventsTimeoutTimer = null;
+  }
+  lastEventsReport = rep;
+  const sev = rep.severity || "ok";
+  if (hEventsBadge) {
+    const labelMap = { ok: "Tutto OK", warn: "Attenzione", critical: "Critico" };
+    hEventsBadge.textContent = `${labelMap[sev] || "OK"} · ${(rep.entries || []).length}`;
+    hEventsBadge.className = `health-badge ${sev}`;
+  }
+  if (hEventsSummary) {
+    hEventsSummary.className = `events-summary is-${sev}`;
+    hEventsSummary.textContent = rep.summary || "Registro eventi aggiornato.";
+  }
+  if (!hEventsList) return;
+  hEventsList.innerHTML = "";
+  const entries = Array.isArray(rep.entries) ? rep.entries : [];
+  if (!entries.length) {
+    const empty = document.createElement("div");
+    empty.className = "metric-sub";
+    empty.textContent = `Nessun evento trovato nelle ultime ${rep.hours || 24}h per questo filtro.`;
+    hEventsList.appendChild(empty);
+    return;
+  }
+
+  const lvlLabels = { critical: "Critico", error: "Errore", warn: "Avviso", power: "Power", info: "Info" };
+  entries.forEach((ev) => {
+    const row = document.createElement("div");
+    const lvl = ev.level || "info";
+    row.className = `event-row lvl-${lvl}`;
+
+    const top = document.createElement("div");
+    top.className = "event-row-top";
+
+    const tag = document.createElement("span");
+    tag.className = `event-tag lvl-${lvl}`;
+    tag.textContent = ev.id ? `${lvlLabels[lvl] || lvl} · ID ${ev.id}` : (lvlLabels[lvl] || lvl);
+    top.appendChild(tag);
+
+    const src = document.createElement("span");
+    src.className = "event-src";
+    src.textContent = ev.source || ev.logName || "Sistema";
+    top.appendChild(src);
+
+    if (ev.count && ev.count > 1) {
+      const cnt = document.createElement("span");
+      cnt.className = "event-count mono";
+      cnt.textContent = `×${ev.count}`;
+      top.appendChild(cnt);
+    }
+
+    const tm = document.createElement("span");
+    tm.className = "event-time mono";
+    tm.textContent = ev.time || "";
+    top.appendChild(tm);
+
+    const msg = document.createElement("div");
+    msg.className = "event-msg";
+    msg.textContent = ev.message || "";
+
+    row.append(top, msg);
+    hEventsList.appendChild(row);
+  });
+}
+
+function formatEventsPlainText(rep) {
+  if (!rep) return "Nessun registro eventi ancora caricato.";
+  const lines = [
+    `=== REGISTRO EVENTI VERODESK (${rep.hostName || hudHostName?.textContent || "PC"} · ${rep.os || remoteOS || ""}) ===`,
+    `Filtro: ${rep.filter} | Ultime ${rep.hours}h | Generato: ${rep.generatedAt || new Date().toLocaleString()}`,
+    `Diagnosi: ${rep.summary || "--"}`,
+    "",
+  ];
+  const entries = Array.isArray(rep.entries) ? rep.entries : [];
+  if (!entries.length) {
+    lines.push("Nessun evento rilevato in questa finestra.");
+  } else {
+    entries.forEach((e) => {
+      const idPart = e.id ? ` [ID ${e.id}]` : "";
+      const cntPart = e.count > 1 ? ` (×${e.count})` : "";
+      lines.push(`[${e.time || "--"}] ${(e.level || "info").toUpperCase()}${idPart}${cntPart} ${e.source || "Sistema"}: ${e.message || ""}`);
+    });
+  }
+  return lines.join("\n");
+}
+
+function formatFullDiagnosticReport() {
+  const h = lastHealthSnapshot;
+  const lines = [
+    `=== DIAGNOSTICA COMPLETA VERODESK ===`,
+    `Host: ${h?.hostName || hudHostName?.textContent || "--"} (ID ${hudCode?.textContent || "--"})`,
+    `OS: ${h?.os || remoteOS || "--"} | GPU: ${h?.gpuName || "--"} | Uptime: ${h ? formatUptime(h.uptimeSec) : "--"}`,
+  ];
+  if (h) {
+    lines.push(`CPU: ${Number(h.cpuPercent || 0).toFixed(1)}% (${h.cpuModel || "--"}, ${h.cpuCores || "--"} thread)`);
+    lines.push(`RAM: ${Number(h.ramUsedGB || 0).toFixed(1)} / ${Number(h.ramTotalGB || 0).toFixed(1)} GB (${Number(h.ramPercent || 0).toFixed(0)}%)`);
+    if (Array.isArray(h.lanIPs) && h.lanIPs.length) lines.push(`IP LAN: ${h.lanIPs.join(", ")}`);
+    if (Array.isArray(h.disks) && h.disks.length) {
+      lines.push("Dischi: " + h.disks.map((d) => `${d.mount} ${Number(d.freeGB).toFixed(1)}GB liberi/${Number(d.totalGB).toFixed(0)}GB (${d.status})`).join(" · "));
+    }
+    if (h.wol) {
+      lines.push(`WoL: ready=${Boolean(h.wol.ready)} | MAC=${h.wol.mac || "--"} | Ethernet=${Boolean(h.wol.isEthernet)} | Board=${[h.wol.boardVendor, h.wol.boardModel].filter(Boolean).join(" ") || "--"}`);
+      if (Array.isArray(h.wol.issues) && h.wol.issues.length) {
+        lines.push(`WoL avvisi: ${h.wol.issues.join(" ; ")}`);
+      }
+    }
+  }
+  if (lastEventsReport) {
+    lines.push("", formatEventsPlainText(lastEventsReport));
+  }
+  return lines.join("\n");
+}
+
+function handleVeroLocalShortcut(ev) {
+  if (viewSession.classList.contains("hidden") || ev.__veroLocalHandled) return false;
+  const tag = (document.activeElement?.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea") return false;
+
+  if (snipActive && ev.code === "Escape") {
+    ev.preventDefault();
+    ev.__veroLocalHandled = true;
+    exitSnipMode();
+    stage.focus();
+    return true;
+  }
+
+  // Scorciatoie sicure Screenshot (NON toccano Ctrl+A / Cmd+A Seleziona tutto!)
+  const isFullShot =
+    (ev.ctrlKey && ev.shiftKey && !ev.altKey && !ev.metaKey && ev.code === "KeyS") ||
+    (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.code === "KeyS") ||
+    (ev.ctrlKey && ev.altKey && !ev.metaKey && !ev.shiftKey && ev.code === "KeyA");
+
+  if (isFullShot) {
+    ev.preventDefault();
+    ev.__veroLocalHandled = true;
+    // Rilascia eventuali modificatori gia inviati all'host prima dello scatto
+    if (!viewOnlySession) {
+      sendControl({ type: "key_up", code: "ControlLeft" });
+      sendControl({ type: "key_up", code: "AltLeft" });
+      sendControl({ type: "key_up", code: "ShiftLeft" });
+    }
+    captureRemoteScreenshot(null);
+    return true;
+  }
+
+  // Alt+Shift+S -> Ritaglia area screenshot
+  if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && ev.code === "KeyS") {
+    ev.preventDefault();
+    ev.__veroLocalHandled = true;
+    if (!viewOnlySession) {
+      sendControl({ type: "key_up", code: "AltLeft" });
+      sendControl({ type: "key_up", code: "ShiftLeft" });
+    }
+    if (snipActive) exitSnipMode();
+    else enterSnipMode();
+    return true;
+  }
+
+  // Alt+Shift+E -> Apri Registro Eventi live nel pannello Salute PC
+  if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && ev.code === "KeyE") {
+    ev.preventDefault();
+    ev.__veroLocalHandled = true;
+    if (!viewOnlySession) {
+      sendControl({ type: "key_up", code: "AltLeft" });
+      sendControl({ type: "key_up", code: "ShiftLeft" });
+    }
+    healthDrawer.classList.remove("hidden");
+    requestRemoteEvents(currentEventsFilter);
+    hEventsCard?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return true;
+  }
+
+  return false;
+}
+
+btnScreenshot?.addEventListener("click", () => {
+  captureRemoteScreenshot(null);
+  stage.focus();
+});
+
+btnSnip?.addEventListener("click", () => {
+  if (snipActive) {
+    exitSnipMode();
+    stage.focus();
+  } else {
+    enterSnipMode();
+  }
+});
+
+snipOverlay?.addEventListener("pointerdown", (ev) => {
+  if (!snipActive || ev.button !== 0) return;
+  ev.preventDefault();
+  snipOverlay.setPointerCapture?.(ev.pointerId);
+  const ovRect = snipOverlay.getBoundingClientRect();
+  snipStartClient = { x: ev.clientX, y: ev.clientY, ovLeft: ovRect.left, ovTop: ovRect.top };
+  if (snipRect) {
+    snipRect.style.left = `${ev.clientX - ovRect.left}px`;
+    snipRect.style.top = `${ev.clientY - ovRect.top}px`;
+    snipRect.style.width = "0px";
+    snipRect.style.height = "0px";
+    snipRect.classList.remove("hidden");
+  }
+});
+
+snipOverlay?.addEventListener("pointermove", (ev) => {
+  if (!snipActive || !snipStartClient || !snipRect) return;
+  ev.preventDefault();
+  const x0 = Math.min(snipStartClient.x, ev.clientX) - snipStartClient.ovLeft;
+  const y0 = Math.min(snipStartClient.y, ev.clientY) - snipStartClient.ovTop;
+  const w = Math.abs(ev.clientX - snipStartClient.x);
+  const h = Math.abs(ev.clientY - snipStartClient.y);
+  snipRect.style.left = `${x0}px`;
+  snipRect.style.top = `${y0}px`;
+  snipRect.style.width = `${w}px`;
+  snipRect.style.height = `${h}px`;
+});
+
+snipOverlay?.addEventListener("pointerup", (ev) => {
+  if (!snipActive || !snipStartClient) return;
+  ev.preventDefault();
+  const cX0 = Math.min(snipStartClient.x, ev.clientX);
+  const cY0 = Math.min(snipStartClient.y, ev.clientY);
+  const cX1 = Math.max(snipStartClient.x, ev.clientX);
+  const cY1 = Math.max(snipStartClient.y, ev.clientY);
+  exitSnipMode();
+  if (cX1 - cX0 < 12 || cY1 - cY0 < 12) {
+    stage.focus();
+    return;
+  }
+  const box = getRenderedVideoBox();
+  if (!box) {
+    stage.focus();
+    return;
+  }
+  const x0 = Math.min(1, Math.max(0, (cX0 - box.left) / box.width));
+  const y0 = Math.min(1, Math.max(0, (cY0 - box.top) / box.height));
+  const x1 = Math.min(1, Math.max(0, (cX1 - box.left) / box.width));
+  const y1 = Math.min(1, Math.max(0, (cY1 - box.top) / box.height));
+  if (x1 - x0 < 0.01 || y1 - y0 < 0.01) {
+    stage.focus();
+    return;
+  }
+  captureRemoteScreenshot({ x0, y0, x1, y1 });
+  stage.focus();
+});
+
 btnHealth.addEventListener("click", () => {
+  const willOpen = healthDrawer.classList.contains("hidden");
   healthDrawer.classList.toggle("hidden");
+  if (willOpen) {
+    updateQuickActionsForOS();
+    if (!eventsRequestedInSession) {
+      requestRemoteEvents(currentEventsFilter);
+    }
+  }
 });
 
 btnCloseHealth.addEventListener("click", () => {
   healthDrawer.classList.add("hidden");
   stage.focus();
+});
+
+document.querySelectorAll(".ev-filter-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    requestRemoteEvents(btn.dataset.evFilter || "crash");
+  });
+});
+
+btnRefreshEvents?.addEventListener("click", () => {
+  requestRemoteEvents(currentEventsFilter);
+});
+
+btnCopyEventsReport?.addEventListener("click", async () => {
+  const ok = await copyPlainText(formatEventsPlainText(lastEventsReport));
+  if (ok) {
+    flashHudButton(btnCopyEventsReport, "Report copiato ✓");
+    showSessionToast("Report Registro Eventi copiato negli appunti ✓", "ok");
+  } else {
+    showSessionToast("Impossibile copiare negli appunti.", "warn");
+  }
+});
+
+btnCopyFullDiag?.addEventListener("click", async () => {
+  const ok = await copyPlainText(formatFullDiagnosticReport());
+  if (ok) {
+    flashHudButton(btnCopyFullDiag, "Diagnostica copiata ✓");
+    showSessionToast("Diagnostica completa copiata negli appunti ✓", "ok");
+  } else {
+    showSessionToast("Impossibile copiare negli appunti.", "warn");
+  }
+});
+
+document.querySelectorAll(".qa-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (viewOnlySession || !dc || dc.readyState !== "open") return;
+    const action = btn.dataset.sysAction;
+    if (!action) return;
+    if (action === "lock_screen" && !confirm("Vuoi davvero bloccare lo schermo del PC remoto?")) return;
+    if (action === "restart_shell" && !confirm(`Vuoi riavviare ${remoteOS === "darwin" ? "il Finder" : "Esplora Risorse"} sul PC remoto?`)) return;
+    sendControl({ type: "system_action", action });
+    if (hActionStatus) {
+      hActionStatus.textContent = "Invio comando al PC remoto…";
+      hActionStatus.classList.remove("hidden", "is-err");
+    }
+  });
+});
+
+window.addEventListener("keydown", (ev) => {
+  handleVeroLocalShortcut(ev);
 });
 
 qualitySelect.addEventListener("change", () => {
@@ -1235,6 +1847,7 @@ window.addEventListener("paste", (ev) => {
 });
 
 stage.addEventListener("keydown", (ev) => {
+  if (handleVeroLocalShortcut(ev)) return;
   if (viewSession.classList.contains("hidden") || viewOnlySession) return;
 
   if (pendingRemoteClipNeedsGesture && pendingRemoteClip) {

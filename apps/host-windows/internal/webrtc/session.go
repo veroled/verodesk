@@ -19,7 +19,9 @@ import (
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
+	"verodesk/host-windows/internal/actions"
 	"verodesk/host-windows/internal/capture"
+	"verodesk/host-windows/internal/events"
 	"verodesk/host-windows/internal/health"
 	"verodesk/host-windows/internal/input"
 	"verodesk/host-windows/internal/notify"
@@ -768,6 +770,63 @@ func (a *HostAgent) handleControl(cm protocol.ControlMessage) {
 		}
 		log.Printf("[capture] Cambio qualità live richiesto: %s (%d fps, %s)", cm.Preset, fps, br)
 		a.restartCapture(pctx, vt, fps, br)
+	case "events_get":
+		go a.sendSystemEvents(cm.Filter, cm.Hours)
+	case "system_action":
+		go a.runSystemAction(cm.Action)
+	}
+}
+
+func (a *HostAgent) sendSystemEvents(filter string, hours int) {
+	rep := events.Query(filter, hours)
+	a.sessMu.Lock()
+	dc := a.controlDC
+	a.sessMu.Unlock()
+	if dc == nil || dc.ReadyState() != webrtc.DataChannelStateOpen {
+		return
+	}
+	payload, err := json.Marshal(rep)
+	if err != nil {
+		return
+	}
+	// Limite di sicurezza SCTP DataChannel (~60 KB): se supera, riduce il numero di voci
+	for len(payload) > 58000 && len(rep.Entries) > 5 {
+		rep.Entries = rep.Entries[:len(rep.Entries)-5]
+		payload, err = json.Marshal(rep)
+		if err != nil {
+			return
+		}
+	}
+	if err := dc.SendText(string(payload)); err != nil {
+		log.Printf("[events] Errore invio registro eventi su DataChannel: %v", err)
+	}
+}
+
+func (a *HostAgent) runSystemAction(action string) {
+	msg, err := actions.Execute(action)
+	if err != nil {
+		log.Printf("[actions] Azione %q fallita: %v", action, err)
+	} else {
+		log.Printf("[actions] Azione %q eseguita: %s", action, msg)
+	}
+	a.sessMu.Lock()
+	dc := a.controlDC
+	a.sessMu.Unlock()
+	if dc == nil || dc.ReadyState() != webrtc.DataChannelStateOpen {
+		return
+	}
+	resMsg := msg
+	if err != nil {
+		resMsg = err.Error()
+	}
+	payload, merr := json.Marshal(map[string]any{
+		"type":    "action_result",
+		"action":  action,
+		"ok":      err == nil,
+		"message": resMsg,
+	})
+	if merr == nil {
+		_ = dc.SendText(string(payload))
 	}
 }
 
