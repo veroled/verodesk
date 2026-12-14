@@ -20,7 +20,7 @@ fi
 
 DEV_ID="${VERODESK_SIGN_IDENTITY:-}"
 if [ -z "$DEV_ID" ]; then
-  DEV_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application:/ {print $2; exit}')"
+  DEV_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application:/ {if (!f) {print $2; f=1}}')"
 fi
 
 IS_DEVELOPER_ID=0

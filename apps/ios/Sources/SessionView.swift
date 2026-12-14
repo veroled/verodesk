@@ -10,6 +10,10 @@ struct SessionView: View {
     @State private var videoSize = CGSize(width: 1920, height: 1080)
     @State private var zoomScale: CGFloat = 1.0
     @State private var panOffset: CGSize = .zero
+    @State private var viewportSize: CGSize = .zero
+    @State private var didAutoZoomForTyping = false
+    @State private var preTypingZoomScale: CGFloat = 1.0
+    @State private var preTypingPanOffset: CGSize = .zero
 
     @State private var showHealthSheet = false
     @State private var showKeyboardBar = false
@@ -73,6 +77,15 @@ struct SessionView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
                     .contentShape(Rectangle())
+                    .onAppear {
+                        viewportSize = geo.size
+                    }
+                    .onChange(of: geo.size) { _, newSize in
+                        viewportSize = newSize
+                        if didAutoZoomForTyping && showKeyboardBar {
+                            applyAutoZoomToCursor(in: newSize, animated: true)
+                        }
+                    }
                 }
 
                 if store.rtc.isWaitingForFirstFrame {
@@ -115,12 +128,18 @@ struct SessionView: View {
 
     private func openKeyboard(autoDetected: Bool) {
         keyboardText = Self.kbSentinel
+        if !didAutoZoomForTyping {
+            preTypingZoomScale = zoomScale
+            preTypingPanOffset = panOffset
+            didAutoZoomForTyping = true
+        }
         if !showKeyboardBar {
             keyboardOpenedByAutoDetect = autoDetected
             showKeyboardBar = true
         } else if !autoDetected {
             keyboardOpenedByAutoDetect = false
         }
+        applyAutoZoomToCursor(in: viewportSize, animated: true)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(75))
             if showKeyboardBar {
@@ -134,6 +153,59 @@ struct SessionView: View {
         showKeyboardBar = false
         keyboardOpenedByAutoDetect = false
         keyboardText = Self.kbSentinel
+        restoreAutoZoomIfNeeded()
+    }
+
+    private func applyAutoZoomToCursor(in size: CGSize, animated: Bool) {
+        guard size.width > 10, size.height > 10 else { return }
+        let targetZoom = min(3.0, max(zoomScale, 2.35))
+        let vw = videoSize.width > 0 ? videoSize.width : size.width
+        let vh = videoSize.height > 0 ? videoSize.height : size.height
+        let vAspect = vw / vh
+        let bAspect = size.width / size.height
+        let rW = vAspect > bAspect ? size.width : size.height * vAspect
+        let rH = vAspect > bAspect ? size.width / vAspect : size.height
+        let ox = (size.width - rW) / 2
+        let oy = (size.height - rH) / 2
+
+        let baseX = ox + cursorNormalized.x * rW
+        let baseY = oy + cursorNormalized.y * rH
+        let cx = size.width / 2
+        let cy = size.height / 2
+
+        // Centra il punto di scrittura orizzontalmente e al 44% dell'area visibile sopra la tastiera
+        let targetScreenX = size.width * 0.5
+        let targetScreenY = size.height * 0.44
+        let rawPanW = targetScreenX - cx - (baseX - cx) * targetZoom
+        let rawPanH = targetScreenY - cy - (baseY - cy) * targetZoom
+
+        let maxX = max(0, (rW * targetZoom - size.width) / 2 + 24)
+        let maxY = max(0, (rH * targetZoom - size.height) / 2 + 24)
+        let clampedPan = CGSize(
+            width: min(maxX, max(-maxX, rawPanW)),
+            height: min(maxY, max(-maxY, rawPanH))
+        )
+
+        if animated {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                zoomScale = targetZoom
+                panOffset = clampedPan
+            }
+        } else {
+            zoomScale = targetZoom
+            panOffset = clampedPan
+        }
+    }
+
+    private func restoreAutoZoomIfNeeded() {
+        guard didAutoZoomForTyping else { return }
+        didAutoZoomForTyping = false
+        let targetZoom = preTypingZoomScale
+        let targetPan = preTypingPanOffset
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.88)) {
+            zoomScale = targetZoom
+            panOffset = targetPan
+        }
     }
 
     private var accessibilityWarningBar: some View {
@@ -484,7 +556,7 @@ struct SessionView: View {
                     }
                     .onSubmit {
                         store.rtc.sendKeyTap(code: "Enter")
-                        keyboardText = Self.kbSentinel
+                        closeKeyboard()
                     }
 
                 Button("Chiudi") {
@@ -507,6 +579,9 @@ struct SessionView: View {
         Button {
             if codes.count == 1, let first = codes.first {
                 store.rtc.sendKeyTap(code: first)
+                if first == "Enter" {
+                    closeKeyboard()
+                }
             } else {
                 store.rtc.sendKeyCombo(codes)
             }

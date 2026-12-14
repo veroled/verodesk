@@ -110,6 +110,28 @@ let pendingRemoteClip = "";
 let pendingRemoteClipNeedsGesture = false;
 let clipFlashTimer = null;
 let privacyScreenActive = false;
+let lastTouchClickPt = { x: 0.5, y: 0.5 };
+let mobileAutoZoomed = false;
+
+function isCoarseTouchDevice() {
+  return Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+}
+
+function applyMobileTypingZoom(active) {
+  if (!remoteVideo || !isCoarseTouchDevice()) return;
+  if (active) {
+    const ox = Math.round(Math.min(1, Math.max(0, lastTouchClickPt.x)) * 100);
+    const oy = Math.round(Math.min(1, Math.max(0, lastTouchClickPt.y)) * 100);
+    remoteVideo.style.transition = "transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)";
+    remoteVideo.style.transformOrigin = `${ox}% ${oy}%`;
+    remoteVideo.style.transform = "scale(2.2)";
+    mobileAutoZoomed = true;
+  } else if (mobileAutoZoomed) {
+    remoteVideo.style.transition = "transform 0.30s cubic-bezier(0.22, 1, 0.36, 1)";
+    remoteVideo.style.transform = "";
+    mobileAutoZoomed = false;
+  }
+}
 
 let memoryViewerId = "";
 
@@ -560,6 +582,7 @@ function teardown(showSummaryScreen = false, reason = "") {
   hasRemoteDescription = false;
   pendingRemoteIce = [];
   remoteVideo.srcObject = null;
+  applyMobileTypingZoom(false);
   connectBtn.disabled = false;
 
   if (showSummaryScreen) {
@@ -644,6 +667,8 @@ async function startPeerConnection() {
             btnPrivacyScreen.textContent = privacyScreenActive ? "Privacy ON" : "Schermo privacy";
           }
         }
+      } else if (msg.type === "cursor_state" && typeof msg.textInput === "boolean") {
+        applyMobileTypingZoom(msg.textInput);
       } else if (msg.type === "capture_status") {
         if (msg.state === "streaming") {
           lastCaptureDetail = "";
@@ -1001,6 +1026,7 @@ remoteVideo.addEventListener("pointerdown", (ev) => {
   stage.focus();
   const pt = mapPointerToVideo(ev);
   if (!pt) return;
+  lastTouchClickPt = pt;
   // Su tasto destro (es. incolla in PowerShell Windows), sincronizza prima gli appunti locali verso il PC remoto
   if (ev.button === 2) {
     syncLocalClipboardToRemote(false).finally(() => {
@@ -1123,6 +1149,9 @@ stage.addEventListener("keydown", (ev) => {
 
   ev.preventDefault();
   sendControl({ type: "key_down", code: ev.code });
+  if (ev.code === "Enter" || ev.code === "NumpadEnter") {
+    applyMobileTypingZoom(false);
+  }
 
   // Anche con Ctrl+C/X diretto (o Cmd+C/X su Mac->Mac), richiede subito gli appunti remoti aggiornati
   if ((ev.code === "KeyC" || ev.code === "KeyX") && (ev.ctrlKey || ev.metaKey)) {
