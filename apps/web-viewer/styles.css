@@ -3128,6 +3128,22 @@ h2 {
   font-size: 12px;
 }
 
+.paste-trap {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  overflow: hidden;
+  resize: none;
+  pointer-events: none;
+  z-index: -1;
+}
+
 
 
 

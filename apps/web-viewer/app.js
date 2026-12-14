@@ -101,6 +101,7 @@ const btnCopyEventsReport = document.getElementById("btnCopyEventsReport");
 const btnCopyFullDiag = document.getElementById("btnCopyFullDiag");
 const snipOverlay = document.getElementById("snipOverlay");
 const snipRect = document.getElementById("snipRect");
+const pasteTrap = document.getElementById("pasteTrap");
 const sessionToast = document.getElementById("sessionToast");
 const sessionToastText = document.getElementById("sessionToastText");
 const sessionToastAction = document.getElementById("sessionToastAction");
@@ -276,7 +277,26 @@ async function flushRemoteClipboardToLocal(showFlash = true) {
 }
 
 let lastLocalClipSent = "";
+let lastInPageClipText = "";
+let lastInPageClipTs = 0;
+let pasteTrapFallbackTimer = null;
 const isSafariBrowser = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent || "");
+
+function getFreshInPageClip() {
+  if (!lastInPageClipText) return "";
+  if (Date.now() - lastInPageClipTs > 10 * 60 * 1000) return "";
+  return lastInPageClipText;
+}
+
+function rememberInPageClipboard(text) {
+  if (!text) return;
+  lastInPageClipText = text;
+  lastInPageClipTs = Date.now();
+  if (!viewSession.classList.contains("hidden") && !viewOnlySession && dc && dc.readyState === "open") {
+    lastLocalClipSent = text;
+    sendControl({ type: "clipboard_set", text });
+  }
+}
 
 async function canReadClipboardSilently() {
   if (isSafariBrowser) return false;
@@ -317,7 +337,29 @@ function sendRemotePasteCombo(text) {
     sendControl({ type: "key_down", code: "KeyV" });
     sendControl({ type: "key_up", code: "KeyV" });
     sendControl({ type: "key_up", code: pasteMod });
-  }, text ? 60 : 0);
+  }, text ? 90 : 0);
+}
+
+function armPasteTrapForNativePaste() {
+  if (!pasteTrap) return;
+  if (pasteTrapFallbackTimer) {
+    clearTimeout(pasteTrapFallbackTimer);
+    pasteTrapFallbackTimer = null;
+  }
+  pasteTrap.value = "";
+  pasteTrap.focus({ preventScroll: true });
+  pasteTrapFallbackTimer = setTimeout(() => {
+    pasteTrapFallbackTimer = null;
+    if (document.activeElement === pasteTrap) {
+      stage.focus({ preventScroll: true });
+    }
+    const fallbackText = getFreshInPageClip();
+    sendRemotePasteCombo(fallbackText);
+    if (fallbackText) {
+      flashClipboardButton("Incollato ✓", false);
+      showSessionToast("Incollato sul PC remoto ✓", "ok");
+    }
+  }, 140);
 }
 
 function setIgnitionStatus(text) {
@@ -842,6 +884,11 @@ async function startPeerConnection() {
   dc.onopen = () => {
     if (waitingForVideoFrame) {
       setIgnitionStatus("Canale cifrato pronto · Avvio video…");
+    }
+    const pendingInPage = getFreshInPageClip();
+    if (pendingInPage && !viewOnlySession) {
+      lastLocalClipSent = pendingInPage;
+      sendControl({ type: "clipboard_set", text: pendingInPage });
     }
     stage.focus();
   };
@@ -1802,7 +1849,16 @@ remoteVideo.addEventListener("pointerdown", (ev) => {
   lastTouchClickPt = pt;
   // Su tasto destro (es. incolla in PowerShell Windows), sincronizza prima gli appunti locali verso il PC remoto
   if (ev.button === 2) {
-    syncLocalClipboardToRemote(false).finally(() => {
+    syncLocalClipboardToRemote(false).then((synced) => {
+      if (!synced) {
+        const pendingInPage = getFreshInPageClip();
+        if (pendingInPage && pendingInPage !== lastLocalClipSent) {
+          lastLocalClipSent = pendingInPage;
+          sendControl({ type: "clipboard_set", text: pendingInPage });
+          setTimeout(() => sendControl({ type: "mouse_down", x: pt.x, y: pt.y, button: ev.button }), 70);
+          return;
+        }
+      }
       sendControl({ type: "mouse_down", x: pt.x, y: pt.y, button: ev.button });
     });
     return;
@@ -1829,9 +1885,31 @@ window.addEventListener("focus", () => {
   syncLocalClipboardToRemote(false);
 });
 
+// Trappola editabile invisibile: rende l'evento nativo "paste" 100% affidabile anche su Safari e Chrome (zero bollone "Incolla")
+pasteTrap?.addEventListener("paste", (ev) => {
+  if (pasteTrapFallbackTimer) {
+    clearTimeout(pasteTrapFallbackTimer);
+    pasteTrapFallbackTimer = null;
+  }
+  ev.preventDefault();
+  ev.stopPropagation();
+  const text = ev.clipboardData?.getData("text/plain") || "";
+  pasteTrap.value = "";
+  stage.focus({ preventScroll: true });
+  if (viewSession.classList.contains("hidden") || viewOnlySession) return;
+  if (text) {
+    sendRemotePasteCombo(text);
+    flashClipboardButton("Incollato ✓", false);
+    showSessionToast("Incollato sul PC remoto ✓", "ok");
+  } else {
+    sendRemotePasteCombo(getFreshInPageClip());
+  }
+});
+
 // Intercetta l'evento nativo browser "paste" (Cmd+V su Mac, Ctrl+V su Windows): funziona su Safari e Chrome senza popup permessi!
 window.addEventListener("paste", (ev) => {
   if (viewSession.classList.contains("hidden") || viewOnlySession) return;
+  if (ev.target === pasteTrap) return;
   const tag = (document.activeElement?.tagName || "").toLowerCase();
   if (tag === "input" || tag === "textarea") return;
 
@@ -1840,9 +1918,10 @@ window.addEventListener("paste", (ev) => {
   if (text) {
     sendRemotePasteCombo(text);
     flashClipboardButton("Incollato ✓", false);
+    showSessionToast("Incollato sul PC remoto ✓", "ok");
   } else {
     // Se negli appunti locali non c'e' testo (es. immagine o appunti gia remoti), invia comunque il tasto incolla remoto
-    sendRemotePasteCombo("");
+    sendRemotePasteCombo(getFreshInPageClip());
   }
 });
 
@@ -1857,7 +1936,7 @@ stage.addEventListener("keydown", (ev) => {
   const macToWin = isLocalMac && remoteOS !== "darwin";
   const winToMac = !isLocalMac && remoteOS === "darwin";
 
-  // 1. Incolla nativo (Cmd+V su Mac, Ctrl+V su Windows): lascia scattare l'evento browser "paste"
+  // 1. Incolla nativo (Cmd+V su Mac, Ctrl+V su Windows): sposta il focus sul pasteTrap editabile cosi' Safari & Chrome scatenano sempre "paste" nativamente!
   const isLocalPaste =
     ev.code === "KeyV" &&
     !ev.altKey &&
@@ -1866,6 +1945,7 @@ stage.addEventListener("keydown", (ev) => {
     if (macToWin) macMetaUsedForShortcut = true;
     // Rilascia eventuale ControlLeft inviato prima di KeyV
     if (!isLocalMac) sendControl({ type: "key_up", code: "ControlLeft" });
+    armPasteTrapForNativePaste();
     return;
   }
 
@@ -1882,8 +1962,14 @@ stage.addEventListener("keydown", (ev) => {
           // ignore
         }
       }
+      if (!text) text = getFreshInPageClip();
       sendRemotePasteCombo(text);
-      if (text) flashClipboardButton("Incollato ✓", false);
+      if (text) {
+        flashClipboardButton("Incollato ✓", false);
+        showSessionToast("Incollato sul PC remoto ✓", "ok");
+      } else {
+        showSessionToast("Su Mac premi Cmd+V per incollare dal Mac sul PC remoto", "warn");
+      }
     })();
     return;
   }
@@ -2359,11 +2445,12 @@ window.addEventListener("keydown", (ev) => {
 btnCopyWolPs?.addEventListener("click", async () => {
   const txt = wolPsCmd?.textContent?.trim() || "";
   if (!txt) return;
+  rememberInPageClipboard(txt);
   try {
     await navigator.clipboard.writeText(txt);
     const orig = btnCopyWolPs.textContent;
-    btnCopyWolPs.textContent = "Copiato ✓";
-    setTimeout(() => { btnCopyWolPs.textContent = orig; }, 2000);
+    btnCopyWolPs.textContent = dc && dc.readyState === "open" ? "Copiato e inviato al PC ✓" : "Copiato ✓";
+    setTimeout(() => { btnCopyWolPs.textContent = orig; }, 2200);
   } catch {
     prompt("Copia questo comando PowerShell:", txt);
   }
