@@ -106,12 +106,13 @@
           <h2 id="devicesTitle" data-i18n="devicesTitle">I miei dispositivi</h2>
         </div>
         <div class="devices-head-actions">
+          <button type="button" id="btnOpenWolGuideHome" class="btn-auth">Guida WoL / BIOS</button>
           <button type="button" id="btnRefreshDevices" class="btn-auth" data-i18n="refreshDevices">Aggiorna stato</button>
         </div>
       </div>
       <div id="devicesList" class="devices-list"></div>
       <details id="addDeviceDetails" class="advanced-box add-device-box">
-        <summary data-i18n="addDeviceSummary">+ Aggiungi o modifica un dispositivo (ID e password personalizzata)</summary>
+        <summary data-i18n="addDeviceSummary">+ Aggiungi o modifica un dispositivo (ID, password e MAC Wake-on-LAN)</summary>
         <form id="addDeviceForm" class="add-device-form" autocomplete="off">
           <input id="devNameInput" type="text" placeholder="Nome (es. Workstation Ufficio)" maxlength="60" required />
           <input id="devCodeInput" type="text" inputmode="numeric" placeholder="482-917-305" maxlength="11" required />
@@ -122,6 +123,8 @@
             <option value="Linux">Linux</option>
             <option value="Assistenza">Assistenza cliente</option>
           </select>
+          <input id="devMacInput" type="text" placeholder="MAC WoL opzionale (es. B4:2E:99:A8:FE:4A)" maxlength="24" />
+          <input id="devWolRelayInput" type="url" placeholder="URL relay NAS opzionale (es. https://...)" maxlength="240" />
           <button type="submit" class="btn-primary" data-i18n="saveBtn">Salva</button>
         </form>
       </details>
@@ -601,6 +604,18 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
           <div><dt>Uptime</dt><dd id="hUptime" class="mono">--</dd></div>
           <div><dt>IP LAN</dt><dd id="hIps" class="mono">--</dd></div>
         </dl>
+
+        <div id="hWolCard" class="metric-card wol-health-card">
+          <div class="metric-top">
+            <span>Accensione remota (WoL &amp; BIOS)</span>
+            <span id="hWolBadge" class="health-badge">In attesa</span>
+          </div>
+          <div id="hWolSummary" class="metric-sub">Controllo scheda di rete, Avvio Rapido e scheda madre…</div>
+          <ul id="hWolList" class="wol-check-list"></ul>
+          <button type="button" id="btnOpenWolGuideHealth" class="btn-auth wol-guide-trigger">
+            Apri guida facile BIOS (passo-passo)
+          </button>
+        </div>
       </div>
     </aside>
 
@@ -694,6 +709,128 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
       </div>
     </section>
   </main>
+
+  <!-- MODALE GUIDA FACILE WAKE-ON-LAN & BIOS (ZERO GERGO) -->
+  <div id="wolGuideModal" class="wol-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wolGuideTitle">
+    <div class="wol-modal">
+      <div class="wol-modal-head">
+        <div>
+          <p class="eyebrow">Accensione a distanza · Guida semplice passo-passo</p>
+          <h2 id="wolGuideTitle">Come attivare Wake-on-LAN sul PC (anche se non l'hai mai fatto)</h2>
+        </div>
+        <button type="button" id="btnCloseWolGuide" class="btn-auth" aria-label="Chiudi guida">Chiudi ✕</button>
+      </div>
+
+      <div id="wolGuideContext" class="wol-context-box hidden"></div>
+
+      <div class="wol-steps-grid">
+        <section class="wol-step-card">
+          <span class="wol-step-num">PASSO 1</span>
+          <h3>Controlla il cavo dietro al PC</h3>
+          <p>
+            Il PC deve essere collegato al router con il <strong>cavo di rete Ethernet</strong> (non solo Wi-Fi).
+            Quando il PC è spento, guarda la presa dietro al computer: se vedi una piccola <strong>lucina accesa o lampeggiante</strong>, la scheda di rete riceve corrente ed è già pronta.
+          </p>
+        </section>
+
+        <section class="wol-step-card">
+          <span class="wol-step-num">PASSO 2</span>
+          <h3>Sistema Windows in 1 clic (copia e incolla)</h3>
+          <p>
+            Sul PC Windows apri <strong>Start</strong>, scrivi <code>PowerShell</code>, fai <strong>tasto destro → Esegui come amministratore</strong>, poi incolla questo comando e premi <strong>Invio</strong>.
+            Attiva Wake-on-LAN sulla scheda di rete, spegne l'<em>Avvio Rapido</em> di Windows (che blocca l'accensione da spento) e ti stampa la marca del BIOS e il MAC address:
+          </p>
+          <div class="wol-cmd-row">
+            <pre id="wolPsCmd" class="code-block">Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | ForEach-Object { Enable-NetAdapterPowerManagement -Name $_.Name -WakeOnMagicPacket -ErrorAction SilentlyContinue; Write-Host "Scheda: $($_.Name) | MAC: $($_.MacAddress)" }; Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name 'HiberbootEnabled' -Value 0; $b=Get-CimInstance Win32_BaseBoard; Write-Host "Scheda madre (BIOS): $($b.Manufacturer) $($b.Product) — FATTO!"</pre>
+            <button type="button" id="btnCopyWolPs" class="btn-primary">Copia comando Windows</button>
+          </div>
+        </section>
+
+        <section class="wol-step-card">
+          <span class="wol-step-num">PASSO 3</span>
+          <h3>Attiva il BIOS (30 secondi, zero rischi)</h3>
+          <p>
+            Riavvia il PC e, <strong>subito mentre lo schermo è ancora nero</strong>, premi ripetutamente il tasto indicato per la marca del tuo PC. Non toccare altro: imposta solo le 2 voci qui sotto, poi premi <strong>F10 → Invio</strong> per salvare.
+          </p>
+          <div class="wol-bios-table-wrap">
+            <table class="wol-bios-table">
+              <thead>
+                <tr>
+                  <th>Marca PC / Scheda madre</th>
+                  <th>Tasto all'avvio</th>
+                  <th>Cosa mettere su ABILITATO (ON)</th>
+                  <th>Cosa mettere su DISABILITATO (OFF)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr data-vendor="asus">
+                  <td><strong>ASUS</strong></td>
+                  <td class="mono">Canc / F2 → F7</td>
+                  <td>Avanzate → Configurazione APM → <strong>Accensione tramite PCI-E</strong></td>
+                  <td><strong>ErP Ready</strong> = Disabilitato</td>
+                </tr>
+                <tr data-vendor="gigabyte">
+                  <td><strong>Gigabyte / AORUS</strong></td>
+                  <td class="mono">Canc</td>
+                  <td>Impostazioni → Power / Alimentazione → <strong>Wake on LAN</strong></td>
+                  <td><strong>ErP</strong> = Disabilitato</td>
+                </tr>
+                <tr data-vendor="msi">
+                  <td><strong>MSI</strong></td>
+                  <td class="mono">Canc</td>
+                  <td>Impostazioni → Avanzate → Eventi riattivazione → <strong>Ripristina da PCI-E</strong></td>
+                  <td><strong>ErP Ready</strong> = Disabilitato</td>
+                </tr>
+                <tr data-vendor="asrock">
+                  <td><strong>ASRock</strong></td>
+                  <td class="mono">F2 / Canc</td>
+                  <td>Avanzate → Configurazione ACPI → <strong>Accensione dispositivi PCI</strong></td>
+                  <td><strong>Deep Sleep</strong> = Disabilitato</td>
+                </tr>
+                <tr data-vendor="dell">
+                  <td><strong>Dell</strong></td>
+                  <td class="mono">F2</td>
+                  <td>Gestione alimentazione → <strong>Wake on LAN = Solo LAN</strong></td>
+                  <td><strong>Deep Sleep Control</strong> = Disabilitato</td>
+                </tr>
+                <tr data-vendor="hp">
+                  <td><strong>HP</strong></td>
+                  <td class="mono">F10</td>
+                  <td>Avanzate → Alimentazione → <strong>Wake on LAN</strong></td>
+                  <td><strong>Deep Sleep</strong> = Disabilitato</td>
+                </tr>
+                <tr data-vendor="lenovo">
+                  <td><strong>Lenovo</strong></td>
+                  <td class="mono">F1 / F2</td>
+                  <td>Alimentazione → <strong>Wake on LAN = Primario</strong></td>
+                  <td><strong>ErP</strong> = Disabilitato</td>
+                </tr>
+                <tr data-vendor="apple">
+                  <td><strong>macOS</strong></td>
+                  <td class="mono">Impostazioni</td>
+                  <td>Energia / Batteria → Opzioni → <strong>Risveglia per accesso di rete</strong></td>
+                  <td>—</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="wol-note">
+            <strong>Nota tecnica onesta:</strong> Windows non può leggere direttamente i tasti segreti del BIOS, quindi VeroDesk verifica in automatico cavo Ethernet, scheda di rete e Avvio Rapido; la prova definitiva del BIOS avviene la prima volta che premi <strong>Accendi PC (WoL)</strong> da spento.
+          </p>
+        </section>
+
+        <section class="wol-step-card">
+          <span class="wol-step-num">PASSO 4</span>
+          <h3>Come accenderlo da fuori ufficio (casa o iPhone)</h3>
+          <p>
+            Il segnale di accensione viaggia solo dentro la rete dell'ufficio. Con VeroDesk puoi accendere un PC spento in due modi:
+            <strong>(A) Automatico</strong> — basta avere un altro PC o Mac del tuo account con VeroDesk acceso nella stessa rete dell'ufficio (fa da ponte da solo);
+            <strong>(B) Relay NAS H24</strong> — inserisci l'URL del tuo relay NAS nel campo <em>URL relay NAS</em> della scheda dispositivo.
+          </p>
+        </section>
+      </div>
+    </div>
+  </div>
 
   <script src="https://telemetry.veroled.com/t.js" data-tool="verodesk" defer></script>
   <script type="module" src="app.js"></script>

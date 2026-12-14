@@ -65,6 +65,18 @@ const hGpu = document.getElementById("hGpu");
 const hOs = document.getElementById("hOs");
 const hUptime = document.getElementById("hUptime");
 const hIps = document.getElementById("hIps");
+const hWolBadge = document.getElementById("hWolBadge");
+const hWolSummary = document.getElementById("hWolSummary");
+const hWolList = document.getElementById("hWolList");
+const btnOpenWolGuideHealth = document.getElementById("btnOpenWolGuideHealth");
+const btnOpenWolGuideHome = document.getElementById("btnOpenWolGuideHome");
+const wolGuideModal = document.getElementById("wolGuideModal");
+const btnCloseWolGuide = document.getElementById("btnCloseWolGuide");
+const wolGuideContext = document.getElementById("wolGuideContext");
+const btnCopyWolPs = document.getElementById("btnCopyWolPs");
+const wolPsCmd = document.getElementById("wolPsCmd");
+const devMacInput = document.getElementById("devMacInput");
+const devWolRelayInput = document.getElementById("devWolRelayInput");
 
 const qualitySelect = document.getElementById("qualitySelect");
 const btnPrivacyScreen = document.getElementById("btnPrivacyScreen");
@@ -112,6 +124,9 @@ let clipFlashTimer = null;
 let privacyScreenActive = false;
 let lastTouchClickPt = { x: 0.5, y: 0.5 };
 let mobileAutoZoomed = false;
+let lastWolInfo = null;
+let lastWolSyncedKey = "";
+let wolPollTimer = null;
 
 function isCoarseTouchDevice() {
   return Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
@@ -524,6 +539,138 @@ function renderHealth(h) {
   hOs.textContent = h.os || "--";
   hUptime.textContent = formatUptime(h.uptimeSec);
   hIps.textContent = Array.isArray(h.lanIPs) && h.lanIPs.length ? h.lanIPs.join(", ") : "--";
+  renderHealthWol(h.wol || null);
+}
+
+function renderHealthWol(wol) {
+  lastWolInfo = wol;
+  if (!hWolBadge || !hWolSummary || !hWolList) return;
+  hWolList.innerHTML = "";
+  if (!wol) {
+    hWolBadge.textContent = "Aggiorna Host";
+    hWolBadge.className = "health-badge warn";
+    hWolSummary.textContent = "Aggiorna VeroDesk Host sul PC per il check automatico di scheda di rete, MAC e Avvio Rapido.";
+    return;
+  }
+
+  const ready = Boolean(wol.ready);
+  hWolBadge.textContent = ready ? "OS Pronto" : "Da sistemare";
+  hWolBadge.className = `health-badge ${ready ? "ok" : "warn"}`;
+
+  const board = [wol.boardVendor, wol.boardModel].filter(Boolean).join(" ").trim();
+  hWolSummary.textContent = ready
+    ? `Windows/rete pronti (${wol.mac || "MAC n/d"}). Verifica solo che il BIOS (${board || "scheda madre"}) abbia Wake on LAN attivo.`
+    : `Trovati ${(wol.issues || []).length || 1} punti da sistemare prima di usare Wake-on-LAN.`;
+
+  const checks = [
+    {
+      ok: Boolean(wol.isEthernet && wol.mac),
+      label: wol.isEthernet
+        ? `Cavo Ethernet OK · MAC ${wol.mac || "--"}`
+        : `Collegato in Wi-Fi (${wol.mac || "MAC n/d"}): per WoL usa cavo Ethernet`,
+    },
+    {
+      ok: wol.nicWolEnabled !== false,
+      label:
+        wol.nicWolEnabled === true
+          ? "Scheda di rete: Wake on Magic Packet ATTIVO"
+          : wol.nicWolEnabled === false
+            ? "Scheda di rete: Wake on Magic Packet DISATTIVATO"
+            : "Scheda di rete: stato Magic Packet da verificare",
+    },
+  ];
+  if (typeof wol.fastStartupDisabled === "boolean") {
+    checks.push({
+      ok: wol.fastStartupDisabled,
+      label: wol.fastStartupDisabled
+        ? "Avvio Rapido Windows: DISATTIVATO (OK)"
+        : "Avvio Rapido Windows: ATTIVO (blocca WoL da spento!)",
+    });
+  }
+  checks.push({
+    ok: null,
+    label: `BIOS (${board || "scheda madre"}): ${wol.biosHint || "verifica Wake on LAN = Abilitato ed ErP = Disabilitato"}`,
+  });
+
+  checks.forEach((item) => {
+    const li = document.createElement("li");
+    li.className = item.ok === true ? "is-ok" : item.ok === false ? "is-fail" : "is-info";
+    li.textContent = `${item.ok === true ? "✓" : item.ok === false ? "✕" : "i"} ${item.label}`;
+    hWolList.appendChild(li);
+  });
+
+  // Salva automaticamente MAC e stato WoL sul dispositivo nel profilo (una volta per sessione)
+  if (isAccountLoggedIn && lastCode && wol.mac) {
+    const syncKey = `${lastCode}:${wol.mac}:${wol.ready}:${wol.boardVendor || ""}:${(wol.issues || []).length}`;
+    if (syncKey !== lastWolSyncedKey) {
+      lastWolSyncedKey = syncKey;
+      fetch("/api/devices/wol-meta", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: lastCode,
+          mac: wol.mac,
+          wolStatus: {
+            ready: Boolean(wol.ready),
+            isEthernet: Boolean(wol.isEthernet),
+            nicWolEnabled: wol.nicWolEnabled,
+            fastStartupDisabled: wol.fastStartupDisabled,
+            boardVendor: wol.boardVendor || "",
+            boardModel: wol.boardModel || "",
+            biosHint: wol.biosHint || "",
+            issues: Array.isArray(wol.issues) ? wol.issues.slice(0, 4) : [],
+          },
+        }),
+      }).catch(() => {});
+    }
+  }
+}
+
+function openWolGuideModal(contextWol, deviceName = "") {
+  if (!wolGuideModal) return;
+  const wol = contextWol || lastWolInfo;
+  if (wolGuideContext) {
+    if (wol) {
+      wolGuideContext.classList.remove("hidden");
+      const board = [wol.boardVendor, wol.boardModel].filter(Boolean).join(" ").trim();
+      const issues = Array.isArray(wol.issues) ? wol.issues : [];
+      const head = deviceName ? `Stato rilevato su ${deviceName}` : "Stato rilevato dal PC";
+      const lines = [];
+      if (wol.mac) lines.push(`MAC rilevato: ${wol.mac}`);
+      if (board) lines.push(`Scheda madre: ${board}`);
+      if (issues.length) {
+        lines.push(`Da correggere: ${issues.join(" · ")}`);
+      } else {
+        lines.push("Lato Windows/rete sembra tutto OK: segui solo il Passo 3 (BIOS) se il PC non si accende da spento.");
+      }
+      if (wol.biosHint) lines.push(wol.biosHint);
+      wolGuideContext.innerHTML = "";
+      const strong = document.createElement("strong");
+      strong.textContent = head;
+      wolGuideContext.appendChild(strong);
+      lines.forEach((line) => {
+        const p = document.createElement("p");
+        p.textContent = line;
+        wolGuideContext.appendChild(p);
+      });
+    } else {
+      wolGuideContext.classList.add("hidden");
+    }
+  }
+
+  // Evidenzia nella tabella BIOS la riga della scheda madre rilevata
+  const vendorLow = String(wol?.boardVendor || "").toLowerCase();
+  wolGuideModal.querySelectorAll("tr[data-vendor]").forEach((tr) => {
+    const key = tr.getAttribute("data-vendor") || "";
+    const match = Boolean(vendorLow && key && (vendorLow.includes(key) || (key === "msi" && vendorLow.includes("micro-star")) || (key === "hp" && vendorLow.includes("hewlett"))));
+    tr.classList.toggle("is-highlighted", match);
+  });
+
+  wolGuideModal.classList.remove("hidden");
+}
+
+function closeWolGuideModal() {
+  wolGuideModal?.classList.add("hidden");
 }
 
 function teardown(showSummaryScreen = false, reason = "") {
@@ -1296,6 +1443,18 @@ function renderDeviceCards(list) {
       badge.textContent = "Password salvata";
       meta.appendChild(badge);
     }
+    if (d.mac) {
+      const macBadge = document.createElement("span");
+      macBadge.className = "wol-badge";
+      macBadge.textContent = d.wolStatus?.ready === false ? "WoL da configurare" : `WoL · ${d.mac}`;
+      if (d.wolStatus?.ready === false) {
+        macBadge.classList.add("is-warn");
+        macBadge.style.cursor = "pointer";
+        macBadge.title = "Clicca per aprire la guida facile BIOS e Windows";
+        macBadge.addEventListener("click", () => openWolGuideModal({ ...d.wolStatus, mac: d.mac }, d.name));
+      }
+      meta.appendChild(macBadge);
+    }
 
     const acts = document.createElement("div");
     acts.className = "device-actions";
@@ -1310,6 +1469,73 @@ function renderDeviceCards(list) {
       connect(d.code, d.pin || pinInput.value);
     });
 
+    acts.appendChild(btnConn);
+
+    if (!d.online && isAccountLoggedIn) {
+      const btnWol = document.createElement("button");
+      btnWol.type = "button";
+      btnWol.className = "btn-wol";
+      btnWol.textContent = d.mac ? "⚡ Accendi PC (WoL)" : "Configura WoL";
+      btnWol.addEventListener("click", async () => {
+        if (!d.mac) {
+          openWolGuideModal(d.wolStatus || null, d.name);
+          return;
+        }
+        const orig = btnWol.textContent;
+        btnWol.disabled = true;
+        btnWol.textContent = "Invio Magic Packet…";
+        try {
+          const res = await fetch(`/api/devices/${encodeURIComponent(d.id)}/wol`, { method: "POST" });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok) {
+            if (data.alreadyOnline) {
+              showAuthNotice(`${d.name} è già acceso e online!`);
+              await loadDevices();
+              return;
+            }
+            const via = Array.isArray(data.sentVia) && data.sentVia.length ? ` tramite ${data.sentVia.join(", ")}` : "";
+            showAuthNotice(`Magic Packet inviato a ${d.name} (${data.mac})${via}. Attesa accensione (15–30s)…`);
+            btnWol.textContent = "Accensione in corso…";
+            if (wolPollTimer) clearInterval(wolPollTimer);
+            let ticks = 0;
+            wolPollTimer = setInterval(async () => {
+              ticks++;
+              try {
+                const stRes = await fetch(`/api/online?codes=${encodeURIComponent(d.code)}`);
+                const stJson = await stRes.json().catch(() => ({}));
+                if (stJson?.status?.[d.code]) {
+                  clearInterval(wolPollTimer);
+                  wolPollTimer = null;
+                  showAuthNotice(`${d.name} si è acceso ed è ora ONLINE!`);
+                  await loadDevices();
+                  return;
+                }
+              } catch {}
+              if (ticks >= 15) {
+                clearInterval(wolPollTimer);
+                wolPollTimer = null;
+                btnWol.disabled = false;
+                btnWol.textContent = orig;
+                showAuthNotice(
+                  `${d.name} non si è ancora acceso dopo 45s. Controlla la guida BIOS / Wake-on-LAN qui sopra.`
+                );
+              }
+            }, 3000);
+          } else {
+            btnWol.disabled = false;
+            btnWol.textContent = orig;
+            showAuthNotice(data.error || "Impossibile inviare il pacchetto Wake-on-LAN.");
+            openWolGuideModal({ ...(d.wolStatus || {}), mac: d.mac }, d.name);
+          }
+        } catch {
+          btnWol.disabled = false;
+          btnWol.textContent = orig;
+          showAuthNotice("Errore di rete durante l'invio Wake-on-LAN.");
+        }
+      });
+      acts.appendChild(btnWol);
+    }
+
     const btnEdit = document.createElement("button");
     btnEdit.type = "button";
     btnEdit.className = "btn-auth";
@@ -1318,6 +1544,8 @@ function renderDeviceCards(list) {
       devNameInput.value = d.name || "";
       devCodeInput.value = formatCode(d.code);
       devPinInput.value = d.pin || "";
+      if (devMacInput) devMacInput.value = d.mac || "";
+      if (devWolRelayInput) devWolRelayInput.value = d.wolRelayUrl || "";
       if (d.os && (d.os === "Windows" || d.os === "macOS")) {
         devOsInput.value = d.os;
       }
@@ -1338,7 +1566,7 @@ function renderDeviceCards(list) {
       await loadDevices();
     });
 
-    acts.append(btnConn, btnEdit, btnDel);
+    acts.append(btnEdit, btnDel);
     card.append(top, meta, acts);
     devicesList.appendChild(card);
   });
@@ -1445,6 +1673,8 @@ addDeviceForm?.addEventListener("submit", async (e) => {
         code: norm,
         pin: cleanPin,
         os: cleanOs,
+        mac: devMacInput ? devMacInput.value.trim() : "",
+        wolRelayUrl: devWolRelayInput ? devWolRelayInput.value.trim() : "",
       }),
     });
     if (!res.ok) {
@@ -1462,6 +1692,7 @@ addDeviceForm?.addEventListener("submit", async (e) => {
       customName: true,
       pin: cleanPin,
       os: cleanOs,
+      mac: devMacInput ? devMacInput.value.trim() : "",
       updatedAt: Date.now(),
     };
     if (idx >= 0) list[idx] = entry;
@@ -1472,6 +1703,8 @@ addDeviceForm?.addEventListener("submit", async (e) => {
   devNameInput.value = "";
   devCodeInput.value = "";
   devPinInput.value = "";
+  if (devMacInput) devMacInput.value = "";
+  if (devWolRelayInput) devWolRelayInput.value = "";
   addDeviceDetails.open = false;
   showAuthNotice("");
   await loadDevices();
@@ -1483,6 +1716,29 @@ btnBackHome.addEventListener("click", () => {
 });
 
 btnRefreshDevices?.addEventListener("click", () => loadDevices());
+btnOpenWolGuideHome?.addEventListener("click", () => openWolGuideModal(null, ""));
+btnOpenWolGuideHealth?.addEventListener("click", () => openWolGuideModal(lastWolInfo, hHostTitle?.textContent || ""));
+btnCloseWolGuide?.addEventListener("click", closeWolGuideModal);
+wolGuideModal?.addEventListener("click", (ev) => {
+  if (ev.target === wolGuideModal) closeWolGuideModal();
+});
+window.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && wolGuideModal && !wolGuideModal.classList.contains("hidden")) {
+    closeWolGuideModal();
+  }
+});
+btnCopyWolPs?.addEventListener("click", async () => {
+  const txt = wolPsCmd?.textContent?.trim() || "";
+  if (!txt) return;
+  try {
+    await navigator.clipboard.writeText(txt);
+    const orig = btnCopyWolPs.textContent;
+    btnCopyWolPs.textContent = "Copiato ✓";
+    setTimeout(() => { btnCopyWolPs.textContent = orig; }, 2000);
+  } catch {
+    prompt("Copia questo comando PowerShell:", txt);
+  }
+});
 
 btnLogout?.addEventListener("click", async () => {
   await fetch("/api/logout", { method: "POST" });

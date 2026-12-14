@@ -71,6 +71,51 @@ export function isValidRole(raw: string | null): raw is PeerRole {
   return raw === "host" || raw === "viewer";
 }
 
+export function normalizeMac(raw: string | null | undefined): string {
+  const hex = String(raw || "").replace(/[^a-fA-F0-9]/g, "").toUpperCase();
+  if (hex.length !== 12) return "";
+  return hex.match(/.{2}/g)!.join(":");
+}
+
+function sanitizeWolRelayUrl(raw: string | null | undefined): string {
+  const s = String(raw || "").trim().slice(0, 240);
+  if (!s) return "";
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
+function safeParseJsonObject(raw: string | null | undefined): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function dispatchWolToHostRoom(env: Env, hostCode: string, mac: string): Promise<boolean> {
+  try {
+    const id = env.SESSION_ROOM.idFromName(hostCode);
+    const stub = env.SESSION_ROOM.get(id);
+    const res = await stub.fetch("https://room.internal/wol", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mac }),
+    });
+    if (!res.ok) return false;
+    const data = (await res.json()) as { sent?: number };
+    return Number(data.sent || 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
 const ALLOWED_TYPES = new Set([
   "hello",
   "auth",
@@ -236,10 +281,20 @@ export default {
         return Response.json({ error: "Autenticazione richiesta" }, { status: 401 });
       }
       const rows = await env.DB.prepare(
-        "SELECT id, code, name, os, pin_enc, created_at FROM devices WHERE user_id = ? ORDER BY created_at DESC"
+        "SELECT id, code, name, os, pin_enc, mac, wol_status, wol_relay_url, created_at FROM devices WHERE user_id = ? ORDER BY created_at DESC"
       )
         .bind(sess.uid)
-        .all<{ id: string; code: string; name: string; os: string; pin_enc: string; created_at: number }>();
+        .all<{
+          id: string;
+          code: string;
+          name: string;
+          os: string;
+          pin_enc: string;
+          mac?: string;
+          wol_status?: string;
+          wol_relay_url?: string;
+          created_at: number;
+        }>();
 
       const list = rows.results || [];
       const secret = env.SESSION_SECRET || "";
@@ -253,6 +308,9 @@ export default {
             os: d.os,
             pin,
             hasPin: Boolean(pin),
+            mac: normalizeMac(d.mac),
+            wolStatus: safeParseJsonObject(d.wol_status),
+            wolRelayUrl: d.wol_relay_url || "",
             created_at: d.created_at,
             online: await isHostOnline(env, d.code),
           };
@@ -266,9 +324,18 @@ export default {
       if (!sess) {
         return Response.json({ error: "Autenticazione richiesta" }, { status: 401 });
       }
-      let body: { code?: string; name?: string; os?: string; pin?: string; keepExistingPin?: boolean };
+      let body: {
+        code?: string;
+        name?: string;
+        os?: string;
+        pin?: string;
+        keepExistingPin?: boolean;
+        mac?: string;
+        wolRelayUrl?: string;
+        wolStatus?: Record<string, unknown>;
+      };
       try {
-        body = (await request.json()) as { code?: string; name?: string; os?: string; pin?: string; keepExistingPin?: boolean };
+        body = (await request.json()) as typeof body;
       } catch {
         return Response.json({ error: "JSON non valido" }, { status: 400 });
       }
@@ -276,6 +343,12 @@ export default {
       const name = String(body.name || "").trim().slice(0, 60);
       const os = String(body.os || "").trim().slice(0, 30);
       const pinRaw = typeof body.pin === "string" ? body.pin.slice(0, 64) : "";
+      const mac = normalizeMac(body.mac);
+      const wolRelayUrl = sanitizeWolRelayUrl(body.wolRelayUrl);
+      const wolStatusJson =
+        body.wolStatus && typeof body.wolStatus === "object"
+          ? JSON.stringify(body.wolStatus).slice(0, 1500)
+          : "";
       if (!code || !name) {
         return Response.json({ error: "Inserisci un nome valido e un codice a 9 cifre" }, { status: 400 });
       }
@@ -287,24 +360,166 @@ export default {
 
       if (body.keepExistingPin && !pinRaw) {
         await env.DB.prepare(
-          `INSERT INTO devices (id, user_id, code, name, os, pin_enc, created_at)
-           VALUES (?, ?, ?, ?, ?, '', ?)
-           ON CONFLICT(user_id, code) DO UPDATE SET name = excluded.name, os = excluded.os`
+          `INSERT INTO devices (id, user_id, code, name, os, pin_enc, mac, wol_status, wol_relay_url, created_at)
+           VALUES (?, ?, ?, ?, ?, '', ?, ?, ?, ?)
+           ON CONFLICT(user_id, code) DO UPDATE SET
+             name = excluded.name,
+             os = excluded.os,
+             mac = COALESCE(NULLIF(excluded.mac, ''), devices.mac),
+             wol_status = COALESCE(NULLIF(excluded.wol_status, ''), devices.wol_status),
+             wol_relay_url = COALESCE(NULLIF(excluded.wol_relay_url, ''), devices.wol_relay_url)`
         )
-          .bind(id, sess.uid, code, name, os, now)
+          .bind(id, sess.uid, code, name, os, mac, wolStatusJson, wolRelayUrl, now)
           .run();
       } else {
         await env.DB.prepare(
-          `INSERT INTO devices (id, user_id, code, name, os, pin_enc, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(user_id, code) DO UPDATE SET name = excluded.name, os = excluded.os, pin_enc = excluded.pin_enc`
+          `INSERT INTO devices (id, user_id, code, name, os, pin_enc, mac, wol_status, wol_relay_url, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(user_id, code) DO UPDATE SET
+             name = excluded.name,
+             os = excluded.os,
+             pin_enc = excluded.pin_enc,
+             mac = COALESCE(NULLIF(excluded.mac, ''), devices.mac),
+             wol_status = COALESCE(NULLIF(excluded.wol_status, ''), devices.wol_status),
+             wol_relay_url = COALESCE(NULLIF(excluded.wol_relay_url, ''), devices.wol_relay_url)`
         )
-          .bind(id, sess.uid, code, name, os, pinEnc, now)
+          .bind(id, sess.uid, code, name, os, pinEnc, mac, wolStatusJson, wolRelayUrl, now)
           .run();
       }
 
       const online = await isHostOnline(env, code);
-      return Response.json({ ok: true, device: { id, code, name, os, hasPin: Boolean(pinRaw), online } }, { status: 201 });
+      return Response.json(
+        { ok: true, device: { id, code, name, os, hasPin: Boolean(pinRaw), mac, wolRelayUrl, online } },
+        { status: 201 }
+      );
+    }
+
+    if (url.pathname === "/api/devices/wol-meta" && request.method === "PATCH") {
+      const sess = await getSession(request, env);
+      if (!sess) {
+        return Response.json({ error: "Autenticazione richiesta" }, { status: 401 });
+      }
+      let body: { code?: string; mac?: string; wolStatus?: Record<string, unknown>; wolRelayUrl?: string };
+      try {
+        body = (await request.json()) as typeof body;
+      } catch {
+        return Response.json({ error: "JSON non valido" }, { status: 400 });
+      }
+      const code = normalizeCode(body.code || null);
+      if (!code) {
+        return Response.json({ error: "Codice dispositivo non valido" }, { status: 400 });
+      }
+      const mac = normalizeMac(body.mac);
+      const wolStatusJson =
+        body.wolStatus && typeof body.wolStatus === "object"
+          ? JSON.stringify(body.wolStatus).slice(0, 1500)
+          : "";
+      const hasRelayField = typeof body.wolRelayUrl === "string";
+      const wolRelayUrl = hasRelayField ? sanitizeWolRelayUrl(body.wolRelayUrl) : "";
+
+      if (hasRelayField) {
+        await env.DB.prepare(
+          `UPDATE devices
+           SET mac = COALESCE(NULLIF(?, ''), mac),
+               wol_status = COALESCE(NULLIF(?, ''), wol_status),
+               wol_relay_url = ?
+           WHERE user_id = ? AND code = ?`
+        )
+          .bind(mac, wolStatusJson, wolRelayUrl, sess.uid, code)
+          .run();
+      } else {
+        await env.DB.prepare(
+          `UPDATE devices
+           SET mac = COALESCE(NULLIF(?, ''), mac),
+               wol_status = COALESCE(NULLIF(?, ''), wol_status)
+           WHERE user_id = ? AND code = ?`
+        )
+          .bind(mac, wolStatusJson, sess.uid, code)
+          .run();
+      }
+      return Response.json({ ok: true, code, mac });
+    }
+
+    if (url.pathname.startsWith("/api/devices/") && url.pathname.endsWith("/wol") && request.method === "POST") {
+      const sess = await getSession(request, env);
+      if (!sess) {
+        return Response.json({ error: "Autenticazione richiesta" }, { status: 401 });
+      }
+      const devId = url.pathname.slice("/api/devices/".length, -"/wol".length).trim();
+      if (!devId) {
+        return Response.json({ error: "ID dispositivo mancante" }, { status: 400 });
+      }
+      const target = await env.DB.prepare(
+        "SELECT id, code, name, mac, wol_relay_url FROM devices WHERE id = ? AND user_id = ?"
+      )
+        .bind(devId, sess.uid)
+        .first<{ id: string; code: string; name: string; mac?: string; wol_relay_url?: string }>();
+      if (!target) {
+        return Response.json({ ok: false, error: "Dispositivo non trovato" }, { status: 404 });
+      }
+      const mac = normalizeMac(target.mac);
+      if (!mac) {
+        return Response.json(
+          {
+            ok: false,
+            code: "NO_MAC",
+            error: "MAC address mancante: collegati una volta al PC acceso per rilevarlo automaticamente oppure inseriscilo nella scheda dispositivo.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (await isHostOnline(env, target.code)) {
+        return Response.json({ ok: true, alreadyOnline: true, mac, sentVia: [] });
+      }
+
+      const sentVia: string[] = [];
+      let method: "http_relay" | "peer_relay" | "none" = "none";
+
+      const relayUrl = sanitizeWolRelayUrl(target.wol_relay_url);
+      if (relayUrl) {
+        try {
+          const r = await fetch(relayUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ target: target.name, mac, broadcastAddr: "255.255.255.255" }),
+            signal: AbortSignal.timeout(5000),
+          });
+          if (r.ok) {
+            sentVia.push(`Relay ${new URL(relayUrl).host}`);
+            method = "http_relay";
+          }
+        } catch {
+          // fallback ai peer host online dello stesso account
+        }
+      }
+
+      const peersRes = await env.DB.prepare(
+        "SELECT code, name FROM devices WHERE user_id = ? AND code != ?"
+      )
+        .bind(sess.uid, target.code)
+        .all<{ code: string; name: string }>();
+      for (const peer of peersRes.results || []) {
+        if (await dispatchWolToHostRoom(env, peer.code, mac)) {
+          sentVia.push(peer.name || peer.code);
+          if (method === "none") method = "peer_relay";
+        }
+      }
+
+      if (sentVia.length === 0) {
+        return Response.json(
+          {
+            ok: false,
+            code: "NO_RELAY_ONLINE",
+            mac,
+            error:
+              "Nessun altro dispositivo VeroDesk acceso nella stessa rete (né relay NAS configurato) per inviare il Magic Packet al PC spento.",
+          },
+          { status: 503 }
+        );
+      }
+
+      return Response.json({ ok: true, mac, method, sentVia });
     }
 
     if (url.pathname.startsWith("/api/devices/") && request.method === "DELETE") {
@@ -511,6 +726,28 @@ export class SessionRoom implements DurableObject {
       return Response.json({
         online: this.state.getWebSockets("host").length > 0,
       });
+    }
+
+    if (url.pathname === "/wol" && request.method === "POST") {
+      let body: { mac?: string; broadcast?: string };
+      try {
+        body = (await request.json()) as { mac?: string; broadcast?: string };
+      } catch {
+        return Response.json({ sent: 0 }, { status: 400 });
+      }
+      const mac = normalizeMac(body.mac);
+      if (!mac) {
+        return Response.json({ sent: 0 }, { status: 400 });
+      }
+      const hosts = this.state.getWebSockets("host");
+      for (const h of hosts) {
+        this.safeSend(h, {
+          type: "wol_send",
+          mac,
+          broadcast: typeof body.broadcast === "string" ? body.broadcast.slice(0, 64) : "",
+        });
+      }
+      return Response.json({ sent: hosts.length, mac });
     }
 
     const role = url.searchParams.get("role");

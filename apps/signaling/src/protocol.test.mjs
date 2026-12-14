@@ -54,15 +54,29 @@ function createMockD1() {
                 }
                 return null;
               }
+              if (normalized.startsWith("SELECT id, code, name, mac, wol_relay_url FROM devices WHERE id = ? AND user_id = ?")) {
+                const [id, uid] = params;
+                for (const d of devices.values()) {
+                  if (d.id === id && d.user_id === uid) return { ...d };
+                }
+                return null;
+              }
               throw new Error(`Query first() non gestita nel mock D1: ${normalized}`);
             },
             async all() {
-              if (normalized.startsWith("SELECT id, code, name, os, pin_enc, created_at FROM devices WHERE user_id = ?")) {
+              if (normalized.startsWith("SELECT id, code, name, os, pin_enc, mac, wol_status, wol_relay_url, created_at FROM devices WHERE user_id = ?")) {
                 const [uid] = params;
                 const results = [...devices.values()]
                   .filter((r) => r.user_id === uid)
                   .sort((a, b) => b.created_at - a.created_at)
                   .map((r) => ({ ...r }));
+                return { results };
+              }
+              if (normalized.startsWith("SELECT code, name FROM devices WHERE user_id = ? AND code != ?")) {
+                const [uid, code] = params;
+                const results = [...devices.values()]
+                  .filter((r) => r.user_id === uid && r.code !== code)
+                  .map((r) => ({ code: r.code, name: r.name }));
                 return { results };
               }
               throw new Error(`Query all() non gestita nel mock D1: ${normalized}`);
@@ -82,24 +96,64 @@ function createMockD1() {
                 return { success: true };
               }
               if (normalized.includes("ON CONFLICT(user_id, code) DO UPDATE SET name = excluded.name, os = excluded.os, pin_enc = excluded.pin_enc")) {
-                const [id, user_id, code, name, osName, pin_enc, created_at] = params;
+                const [id, user_id, code, name, osName, pin_enc, mac, wol_status, wol_relay_url, created_at] = params;
                 const key = `${user_id}:${code}`;
                 const prev = devices.get(key);
                 if (prev) {
-                  devices.set(key, { ...prev, name, os: osName, pin_enc });
+                  devices.set(key, {
+                    ...prev,
+                    name,
+                    os: osName,
+                    pin_enc,
+                    mac: mac || prev.mac || "",
+                    wol_status: wol_status || prev.wol_status || "",
+                    wol_relay_url: wol_relay_url || prev.wol_relay_url || "",
+                  });
                 } else {
-                  devices.set(key, { id, user_id, code, name, os: osName, pin_enc, created_at });
+                  devices.set(key, { id, user_id, code, name, os: osName, pin_enc, mac: mac || "", wol_status: wol_status || "", wol_relay_url: wol_relay_url || "", created_at });
                 }
                 return { success: true };
               }
               if (normalized.includes("ON CONFLICT(user_id, code) DO UPDATE SET name = excluded.name, os = excluded.os")) {
-                const [id, user_id, code, name, osName, created_at] = params;
+                const [id, user_id, code, name, osName, mac, wol_status, wol_relay_url, created_at] = params;
                 const key = `${user_id}:${code}`;
                 const prev = devices.get(key);
                 if (prev) {
-                  devices.set(key, { ...prev, name, os: osName });
+                  devices.set(key, {
+                    ...prev,
+                    name,
+                    os: osName,
+                    mac: mac || prev.mac || "",
+                    wol_status: wol_status || prev.wol_status || "",
+                    wol_relay_url: wol_relay_url || prev.wol_relay_url || "",
+                  });
                 } else {
-                  devices.set(key, { id, user_id, code, name, os: osName, pin_enc: "", created_at });
+                  devices.set(key, { id, user_id, code, name, os: osName, pin_enc: "", mac: mac || "", wol_status: wol_status || "", wol_relay_url: wol_relay_url || "", created_at });
+                }
+                return { success: true };
+              }
+              if (normalized.startsWith("UPDATE devices SET mac = COALESCE")) {
+                if (params.length === 5) {
+                  const [mac, wol_status, wol_relay_url, user_id, code] = params;
+                  const prev = devices.get(`${user_id}:${code}`);
+                  if (prev) {
+                    devices.set(`${user_id}:${code}`, {
+                      ...prev,
+                      mac: mac || prev.mac || "",
+                      wol_status: wol_status || prev.wol_status || "",
+                      wol_relay_url,
+                    });
+                  }
+                } else {
+                  const [mac, wol_status, user_id, code] = params;
+                  const prev = devices.get(`${user_id}:${code}`);
+                  if (prev) {
+                    devices.set(`${user_id}:${code}`, {
+                      ...prev,
+                      mac: mac || prev.mac || "",
+                      wol_status: wol_status || prev.wol_status || "",
+                    });
+                  }
                 }
                 return { success: true };
               }
@@ -152,6 +206,9 @@ function createMockEnv(onlineCodes = new Set()) {
           async fetch(reqUrl) {
             if (String(reqUrl).endsWith("/status")) {
               return Response.json({ online: onlineCodes.has(code) });
+            }
+            if (String(reqUrl).endsWith("/wol")) {
+              return Response.json({ sent: onlineCodes.has(code) ? 1 : 0 });
             }
             return new Response("not found", { status: 404 });
           },
@@ -881,4 +938,75 @@ test("SessionRoom sostituisce viewer stantii senza inviare peer_left alla nuova 
     true,
     "Deve inviare peer_left all'host quando l'ultimo viewer si disconnette"
   );
+});
+
+test("POST /api/devices/:id/wol e PATCH /api/devices/wol-meta: multi-tenant fail-closed e peer relay", async () => {
+  const env = createMockEnv(new Set(["651505783"])); // Mac online, PC 498288606 offline
+  const cookieA = await makeAuthCookie(env, { uid: "u_a", email: "a@veroled.it", name: "Paolo", provider: "google" });
+  const cookieB = await makeAuthCookie(env, { uid: "u_b", email: "b@veroled.it", name: "Altro", provider: "google" });
+
+  // Aggiunge PC offline con MAC e Mac online come peer relay
+  const rPc = await worker.fetch(
+    new Request("https://desk.verotek.io/api/devices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieA },
+      body: JSON.stringify({ code: "498288606", name: "PC Ufficio", os: "Windows", pin: "246810", mac: "b4-2e-99-a8-fe-4a" }),
+    }),
+    env
+  );
+  assert.equal(rPc.status, 201);
+  const pcDev = (await rPc.json()).device;
+  assert.equal(pcDev.mac, "B4:2E:99:A8:FE:4A");
+
+  await worker.fetch(
+    new Request("https://desk.verotek.io/api/devices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieA },
+      body: JSON.stringify({ code: "651505783", name: "MacBook Pro", os: "macOS", pin: "246810" }),
+    }),
+    env
+  );
+
+  // Senza auth -> 401
+  const noAuth = await worker.fetch(
+    new Request(`https://desk.verotek.io/api/devices/${pcDev.id}/wol`, { method: "POST" }),
+    env
+  );
+  assert.equal(noAuth.status, 401);
+
+  // Altro tenant -> 404 (isolamento multi-tenant)
+  const crossTenant = await worker.fetch(
+    new Request(`https://desk.verotek.io/api/devices/${pcDev.id}/wol`, {
+      method: "POST",
+      headers: { Cookie: cookieB },
+    }),
+    env
+  );
+  assert.equal(crossTenant.status, 404);
+
+  // Proprietario -> 200 via peer_relay (MacBook Pro online!)
+  const okWol = await worker.fetch(
+    new Request(`https://desk.verotek.io/api/devices/${pcDev.id}/wol`, {
+      method: "POST",
+      headers: { Cookie: cookieA },
+    }),
+    env
+  );
+  assert.equal(okWol.status, 200);
+  const wolJson = await okWol.json();
+  assert.equal(wolJson.ok, true);
+  assert.equal(wolJson.method, "peer_relay");
+  assert.equal(wolJson.mac, "B4:2E:99:A8:FE:4A");
+  assert.ok(wolJson.sentVia.includes("MacBook Pro"));
+
+  // PATCH wol-meta aggiorna stato BIOS/NIC senza perdere il MAC
+  const patchRes = await worker.fetch(
+    new Request("https://desk.verotek.io/api/devices/wol-meta", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: cookieA },
+      body: JSON.stringify({ code: "498288606", wolStatus: { ready: true, isEthernet: true, boardVendor: "GIGABYTE" } }),
+    }),
+    env
+  );
+  assert.equal(patchRes.status, 200);
 });

@@ -88,6 +88,8 @@ type SignalMessage struct {
 	Encoder              string          `json:"encoder,omitempty"`
 	FPS                  int             `json:"fps,omitempty"`
 	AccessibilityMissing bool            `json:"accessibilityMissing,omitempty"`
+	MAC                  string          `json:"mac,omitempty"`
+	Broadcast            string          `json:"broadcast,omitempty"`
 }
 
 // ControlMessage rappresenta un evento di controllo ricevuto via WebRTC DataChannel.

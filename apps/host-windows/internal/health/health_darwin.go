@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"verodesk/host-windows/internal/wol"
 )
 
 // Collector raccoglie metriche reali di sistema su macOS.
@@ -110,6 +112,7 @@ func sampleUptimeMac() uint64 {
 func (c *Collector) Collect() Snapshot {
 	cpuPct := sampleCPUMac()
 	disks := sampleDiskMac()
+	wolInfo := wol.DetectCached()
 	return Snapshot{
 		Type:       "health",
 		Status:     EvaluateOverallStatus(cpuPct, 0, disks),
@@ -125,6 +128,7 @@ func (c *Collector) Collect() Snapshot {
 		UptimeSec:  sampleUptimeMac(),
 		LANIPs:     collectLANIPs(),
 		Disks:      disks,
+		WOL:        &wolInfo,
 	}
 }
 

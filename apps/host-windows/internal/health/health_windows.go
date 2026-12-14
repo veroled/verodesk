@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows/registry"
+	"verodesk/host-windows/internal/wol"
 )
 
 var (
@@ -205,6 +206,7 @@ func (c *Collector) Collect() Snapshot {
 	disks := sampleDisksWin()
 	ticks, _, _ := procGetTickCount64.Call()
 
+	wolInfo := wol.DetectCached()
 	return Snapshot{
 		Type:       "health",
 		Status:     EvaluateOverallStatus(cpuPct, ramPct, disks),
@@ -220,6 +222,7 @@ func (c *Collector) Collect() Snapshot {
 		UptimeSec:  uint64(ticks) / 1000,
 		LANIPs:     collectLANIPs(),
 		Disks:      disks,
+		WOL:        &wolInfo,
 	}
 }
 

@@ -3,6 +3,8 @@ package health
 import (
 	"math"
 	"net"
+
+	"verodesk/host-windows/internal/wol"
 )
 
 // DiskStat descrive lo stato di una partizione locale.
@@ -30,6 +32,7 @@ type Snapshot struct {
 	UptimeSec   uint64     `json:"uptimeSec"`
 	LANIPs      []string   `json:"lanIPs"`
 	Disks       []DiskStat `json:"disks"`
+	WOL         *wol.Info  `json:"wol,omitempty"`
 }
 
 func round1(v float64) float64 {

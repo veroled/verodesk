@@ -24,6 +24,7 @@ import (
 	"verodesk/host-windows/internal/input"
 	"verodesk/host-windows/internal/notify"
 	"verodesk/host-windows/internal/protocol"
+	"verodesk/host-windows/internal/wol"
 )
 
 // Options configura l'agente WebRTC lato Host Windows/macOS.
@@ -241,6 +242,17 @@ func (a *HostAgent) handleSignal(ctx context.Context, msg protocol.SignalMessage
 					}
 				}
 			}
+		}
+	case "wol_send":
+		if norm, ok := wol.NormalizeMAC(msg.MAC); ok {
+			go func(targetMAC, bcast string) {
+				n, err := wol.SendMagicPacket(targetMAC, bcast)
+				if err != nil {
+					log.Printf("[wol] Errore invio Magic Packet per %s: %v", targetMAC, err)
+				} else {
+					log.Printf("[wol] Relay Magic Packet inviato per %s (%d pacchetti UDP LAN)", targetMAC, n)
+				}
+			}(norm, msg.Broadcast)
 		}
 	case "peer_left", "bye":
 		log.Printf("[host] Sessione remota chiusa dal viewer (cattura GPU arrestata).")
