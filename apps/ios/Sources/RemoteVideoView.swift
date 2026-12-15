@@ -154,13 +154,15 @@ struct RemoteTouchSurface: UIViewRepresentable {
         pinch.delegate = context.coordinator
 
         let longPress = UILongPressGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleLongPress(_:)))
-        longPress.minimumPressDuration = 0.40
-        longPress.allowableMovement = 12
+        longPress.minimumPressDuration = 0.45
+        longPress.allowableMovement = 10
+        longPress.delegate = context.coordinator
 
         context.coordinator.tap1Gesture = tap1
         context.coordinator.oneFingerPanGesture = pan1
         context.coordinator.pinchGesture = pinch
         context.coordinator.twoFingerPanGesture = pan2
+        context.coordinator.longPressGesture = longPress
 
         view.addGestureRecognizer(tap1)
         view.addGestureRecognizer(tap2Fingers)
@@ -182,8 +184,12 @@ struct RemoteTouchSurface: UIViewRepresentable {
         weak var oneFingerPanGesture: UIPanGestureRecognizer?
         weak var pinchGesture: UIPinchGestureRecognizer?
         weak var twoFingerPanGesture: UIPanGestureRecognizer?
+        weak var longPressGesture: UILongPressGestureRecognizer?
 
         private var lastPanPoint: CGPoint = .zero
+        private var panStartPoint: CGPoint = .zero
+        private var panPassedDeadzone = false
+        private var lastLongPressPoint: CGPoint = .zero
         private var lastTwoFingerPoint: CGPoint = .zero
         private var startZoom: CGFloat = 1.0
         private var lastPinchScale: CGFloat = 1.0
@@ -192,27 +198,39 @@ struct RemoteTouchSurface: UIViewRepresentable {
         private let hapticLight = UIImpactFeedbackGenerator(style: .light)
         private let hapticMedium = UIImpactFeedbackGenerator(style: .medium)
 
-        private func pulsePointerGuide() {
-            parent.isPointerActive = true
+        private func setPointerActive(_ active: Bool, scheduleFade: Bool = false) {
             pointerFadeTask?.cancel()
-            pointerFadeTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(450))
-                guard !Task.isCancelled, let self else { return }
-                self.parent.isPointerActive = false
+            pointerFadeTask = nil
+            if parent.isPointerActive != active {
+                parent.isPointerActive = active
             }
+            if active && scheduleFade {
+                pointerFadeTask = Task { @MainActor [weak self] in
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard !Task.isCancelled, let self else { return }
+                    if self.parent.isPointerActive {
+                        self.parent.isPointerActive = false
+                    }
+                }
+            }
+        }
+
+        private func pulsePointerGuide() {
+            setPointerActive(true, scheduleFade: true)
         }
 
         init(parent: RemoteTouchSurface) {
             self.parent = parent
         }
 
-        // Evita che un micro-movimento del dito (<6pt) durante un tap faccia partire pan1 rubando il click
+        // MAI restituire false su oneFingerPanGesture per piccoli movimenti: in UIKit metterebbe pan1
+        // in stato .failed per tutto il tocco (bloccando il mouse finché non si solleva il dito).
+        // Blocca invece longPress se un pan ad 1 dito è già attivo.
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            if gestureRecognizer === oneFingerPanGesture, let pan = gestureRecognizer as? UIPanGestureRecognizer, let v = pan.view {
-                let t = pan.translation(in: v)
-                if hypot(t.x, t.y) < 5.5 {
-                    return false
-                }
+            if gestureRecognizer === longPressGesture,
+               let pan = oneFingerPanGesture,
+               pan.state == .began || pan.state == .changed {
+                return false
             }
             return true
         }
@@ -339,6 +357,32 @@ struct RemoteTouchSurface: UIViewRepresentable {
             parent.onMouseClick(pt.x, pt.y, 2)
         }
 
+        private func applyTrackpadDelta(rawDx: CGFloat, rawDy: CGFloat, speed: CGFloat, in view: UIView) {
+            // Velocità fisica uniforme su X e Y (proporzionata al rettangolo video reale, zero distorsione portrait!)
+            // + curva di accelerazione progressiva stile Apple Magic Trackpad
+            let base = baseVideoRect(in: view.bounds)
+            let effW = max(1, base.width * max(1.0, parent.zoomScale))
+            let effH = max(1, base.height * max(1.0, parent.zoomScale))
+            let accel: CGFloat
+            if speed < 110 {
+                accel = 0.85
+            } else if speed < 480 {
+                accel = 0.85 + ((speed - 110) / 370) * 1.15
+            } else {
+                accel = min(2.9, 2.0 + ((speed - 480) / 900) * 0.9)
+            }
+
+            let dx = (rawDx * accel) / effW
+            let dy = (rawDy * accel) / effH
+            let next = CGPoint(
+                x: min(1, max(0, parent.cursorNormalized.x + dx)),
+                y: min(1, max(0, parent.cursorNormalized.y + dy))
+            )
+            parent.cursorNormalized = next
+            parent.onMouseMove(next.x, next.y)
+            keepCursorVisibleInZoomedViewport(cursor: next, in: view.bounds)
+        }
+
         @objc func handleOneFingerPan(_ g: UIPanGestureRecognizer) {
             guard let view = g.view else { return }
             let loc = g.location(in: view)
@@ -365,39 +409,26 @@ struct RemoteTouchSurface: UIViewRepresentable {
             if parent.mode == .trackpad {
                 switch g.state {
                 case .began:
+                    panStartPoint = loc
                     lastPanPoint = loc
-                    pulsePointerGuide()
+                    panPassedDeadzone = false
+                    setPointerActive(true, scheduleFade: false)
                 case .changed:
+                    if !panPassedDeadzone {
+                        if hypot(loc.x - panStartPoint.x, loc.y - panStartPoint.y) < 3.0 {
+                            return
+                        }
+                        panPassedDeadzone = true
+                        lastPanPoint = panStartPoint
+                    }
                     let rawDx = loc.x - lastPanPoint.x
                     let rawDy = loc.y - lastPanPoint.y
                     lastPanPoint = loc
-
-                    // Velocità fisica uniforme su X e Y (proporzionata al rettangolo video reale, zero distorsione portrait!)
-                    // + curva di accelerazione progressiva stile Apple Magic Trackpad
-                    let base = baseVideoRect(in: view.bounds)
-                    let effW = max(1, base.width * max(1.0, parent.zoomScale))
-                    let effH = max(1, base.height * max(1.0, parent.zoomScale))
                     let vel = g.velocity(in: view)
-                    let speed = hypot(vel.x, vel.y)
-                    let accel: CGFloat
-                    if speed < 110 {
-                        accel = 0.85
-                    } else if speed < 480 {
-                        accel = 0.85 + ((speed - 110) / 370) * 1.15
-                    } else {
-                        accel = min(2.9, 2.0 + ((speed - 480) / 900) * 0.9)
-                    }
-
-                    let dx = (rawDx * accel) / effW
-                    let dy = (rawDy * accel) / effH
-                    let next = CGPoint(
-                        x: min(1, max(0, parent.cursorNormalized.x + dx)),
-                        y: min(1, max(0, parent.cursorNormalized.y + dy))
-                    )
-                    parent.cursorNormalized = next
-                    parent.onMouseMove(next.x, next.y)
-                    keepCursorVisibleInZoomedViewport(cursor: next, in: view.bounds)
-                    pulsePointerGuide()
+                    applyTrackpadDelta(rawDx: rawDx, rawDy: rawDy, speed: hypot(vel.x, vel.y), in: view)
+                case .ended, .cancelled, .failed:
+                    panPassedDeadzone = false
+                    setPointerActive(true, scheduleFade: true)
                 default:
                     break
                 }
@@ -485,25 +516,34 @@ struct RemoteTouchSurface: UIViewRepresentable {
 
         @objc func handleLongPress(_ g: UILongPressGestureRecognizer) {
             guard !parent.viewOnly, let view = g.view else { return }
+            let loc = g.location(in: view)
             switch g.state {
             case .began:
                 hapticMedium.impactOccurred()
-                if parent.mode == .direct, let pt = normalizedPoint(from: g.location(in: view), in: view) {
+                lastLongPressPoint = loc
+                setPointerActive(true, scheduleFade: false)
+                if parent.mode == .direct, let pt = normalizedPoint(from: loc, in: view) {
                     parent.cursorNormalized = pt
                     parent.onMouseMove(pt.x, pt.y)
                 }
                 isDraggingButton = true
                 parent.onMouseDown(parent.cursorNormalized.x, parent.cursorNormalized.y, 0)
             case .changed:
-                if parent.mode == .direct, let pt = normalizedPoint(from: g.location(in: view), in: view) {
+                if parent.mode == .direct, let pt = normalizedPoint(from: loc, in: view) {
                     parent.cursorNormalized = pt
                     parent.onMouseMove(pt.x, pt.y)
+                } else if parent.mode == .trackpad {
+                    let rawDx = loc.x - lastLongPressPoint.x
+                    let rawDy = loc.y - lastLongPressPoint.y
+                    lastLongPressPoint = loc
+                    applyTrackpadDelta(rawDx: rawDx, rawDy: rawDy, speed: hypot(rawDx, rawDy) * 60, in: view)
                 }
-            case .ended, .cancelled:
+            case .ended, .cancelled, .failed:
                 if isDraggingButton {
                     isDraggingButton = false
                     parent.onMouseUp(parent.cursorNormalized.x, parent.cursorNormalized.y, 0)
                 }
+                setPointerActive(true, scheduleFade: true)
             default:
                 break
             }

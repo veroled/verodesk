@@ -65,6 +65,8 @@ final class WebRTCClient: NSObject {
     private var sessionStartDate: Date?
     private var rttSamples: [Int] = []
     private var lastMoveTime: TimeInterval = 0
+    private var pendingMouseMove: (Double, Double)?
+    private var mouseFlushTask: Task<Void, Never>?
 
     func connect(code: String, pin: String, requesterName: String, signalingURL: String = "wss://desk.verotek.io/ws") {
         disconnect(emitSummary: false)
@@ -131,6 +133,9 @@ final class WebRTCClient: NSObject {
 
         stallTask?.cancel()
         stallTask = nil
+        mouseFlushTask?.cancel()
+        mouseFlushTask = nil
+        pendingMouseMove = nil
         disconnectGraceTask?.cancel()
         disconnectGraceTask = nil
         statsTask?.cancel()
@@ -229,19 +234,51 @@ final class WebRTCClient: NSObject {
 
     func sendMouseMove(nx: Double, ny: Double) {
         guard !viewOnly else { return }
+        let cx = clamp01(nx)
+        let cy = clamp01(ny)
         let now = Date().timeIntervalSinceReferenceDate
-        if now - lastMoveTime < 0.007 { return }
-        lastMoveTime = now
-        let payload: [String: Any] = ["type": "mouse_move", "x": clamp01(nx), "y": clamp01(ny)]
-        if let ch = mouseChannel, ch.readyState == .open {
-            sendJSON(payload, on: ch)
+        let ch: RTCDataChannel?
+        if let m = mouseChannel, m.readyState == .open {
+            ch = m
+        } else if mouseChannel == nil, let c = controlChannel, c.readyState == .open {
+            ch = c
         } else {
-            sendControl(payload)
+            ch = nil
+        }
+
+        // Throttle ~65 Hz (15 ms) + controllo backpressure SCTP: se il buffer ha già > 8 KB in coda
+        // non accodare vecchi mouse_move (evita blocchi da 3-5s su 4G/Wi-Fi), ma conserva solo l'ultima posizione.
+        let maxBuffered: UInt64 = (ch === mouseChannel) ? 8192 : 4096
+        if let ch, (now - lastMoveTime) >= 0.015, ch.bufferedAmount <= maxBuffered {
+            lastMoveTime = now
+            pendingMouseMove = nil
+            sendJSON(["type": "mouse_move", "x": cx, "y": cy], on: ch)
+            return
+        }
+
+        pendingMouseMove = (cx, cy)
+        if mouseFlushTask == nil {
+            mouseFlushTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(16))
+                guard let self else { return }
+                self.mouseFlushTask = nil
+                guard self.isConnected, !self.viewOnly else {
+                    self.pendingMouseMove = nil
+                    return
+                }
+                if let pending = self.pendingMouseMove {
+                    self.pendingMouseMove = nil
+                    self.sendMouseMove(nx: pending.0, ny: pending.1)
+                }
+            }
         }
     }
 
     func sendMouseButton(down: Bool, nx: Double, ny: Double, button: Int = 0) {
         guard !viewOnly else { return }
+        pendingMouseMove = nil
+        mouseFlushTask?.cancel()
+        mouseFlushTask = nil
         sendControl([
             "type": down ? "mouse_down" : "mouse_up",
             "x": clamp01(nx),
@@ -531,10 +568,12 @@ final class WebRTCClient: NSObject {
                         if let w = stat.values["frameWidth"] as? NSNumber,
                            let h = stat.values["frameHeight"] as? NSNumber,
                            w.intValue > 0, h.intValue > 0 {
-                            self.resolutionText = "\(w.intValue)×\(h.intValue)"
+                            let nextRes = "\(w.intValue)×\(h.intValue)"
+                            if self.resolutionText != nextRes { self.resolutionText = nextRes }
                         }
                         if let fps = stat.values["framesPerSecond"] as? NSNumber {
-                            self.fpsText = "\(Int(fps.doubleValue.rounded())) fps"
+                            let nextFps = "\(Int(fps.doubleValue.rounded())) fps"
+                            if self.fpsText != nextFps { self.fpsText = nextFps }
                         }
                         if let decoded = stat.values["framesDecoded"] as? NSNumber,
                            decoded.intValue > 0,
@@ -545,7 +584,8 @@ final class WebRTCClient: NSObject {
                               (stat.values["state"] as? String) == "succeeded",
                               let rtt = stat.values["currentRoundTripTime"] as? NSNumber {
                         let ms = Int((rtt.doubleValue * 1000).rounded())
-                        self.rttText = "\(ms) ms"
+                        let nextRtt = "\(ms) ms"
+                        if self.rttText != nextRtt { self.rttText = nextRtt }
                         self.rttSamples.append(ms)
                     }
                 }
