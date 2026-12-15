@@ -1,5 +1,5 @@
 import { initCinemaAdPlayer } from "./ad-player.js";
-import { initAssistHost } from "./assist-host.js";
+import { initAssistHost } from "./assist-host.js?v=20261215b";
 import { initI18n } from "./i18n.js";
 
 initI18n();
@@ -428,6 +428,10 @@ function armStallTimer(label) {
       setIgnitionStatus(label);
     } else if (lastCaptureDetail) {
       setIgnitionStatus(`Errore cattura sull'host: ${lastCaptureDetail}`);
+    } else if (lastPacketsReceived === 0 && viewOnlySession) {
+      setIgnitionStatus(
+        "Condivisione browser connessa, ma 0 pacchetti video ricevuti. Verifica che la finestra/schermo condiviso sia attivo e premi Riprova."
+      );
     } else if (lastPacketsReceived === 0 && !remoteHostHasNewProtocol) {
       setIgnitionStatus(
         "Il PC remoto usa un vecchio VeroDesk Host (0 pacchetti video). Aggiornalo in PowerShell con: irm https://desk.verotek.io/update-win.ps1 | iex"

@@ -180,6 +180,8 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
   let keepFixedId = false;
   let ws = null;
   let pc = null;
+  let hasRemoteDescription = false;
+  let pendingRemoteIce = [];
   let mediaStream = null;
   let listening = false;
   let sessionApproved = false;
@@ -424,6 +426,8 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
       try { pc.close(); } catch { /* ignore */ }
       pc = null;
     }
+    hasRemoteDescription = false;
+    pendingRemoteIce = [];
     if (mediaStream) {
       mediaStream.getTracks().forEach((t) => {
         try { t.stop(); } catch { /* ignore */ }
@@ -516,7 +520,13 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
           if (!mediaStream || !msg.sdp) return;
           if (pc) {
             try { pc.close(); } catch { /* ignore */ }
+            pc = null;
           }
+          // Reset sincrono prima di qualsiasi await: i candidati ICE in arrivo durante
+          // fetch('/api/ice-servers') vengono accodati in pendingRemoteIce e non persi.
+          hasRemoteDescription = false;
+          pendingRemoteIce = [];
+
           let iceServers = [
             { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.l.google.com:19302"] },
           ];
@@ -534,9 +544,8 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
           } catch {
             // fallback STUN
           }
+          if (!mediaStream) return;
           pc = new RTCPeerConnection({ iceServers });
-
-          mediaStream.getTracks().forEach((tr) => pc.addTrack(tr, mediaStream));
 
           pc.onicecandidate = (e) => {
             if (e.candidate && ws && ws.readyState === WebSocket.OPEN) {
@@ -551,7 +560,32 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
             }
           };
 
+          // Unified Plan: setRemoteDescription PRIMA di associare la traccia video
+          // al transceiver recvonly dell'offer (altrimenti m=video resta inactive -> 0 pacchetti).
           await pc.setRemoteDescription({ type: "offer", sdp: msg.sdp });
+          hasRemoteDescription = true;
+
+          const videoTrack = mediaStream.getVideoTracks()[0];
+          const videoTransceiver = pc
+            .getTransceivers()
+            .find((tr) => tr.receiver?.track?.kind === "video");
+          if (videoTrack && videoTransceiver) {
+            videoTransceiver.direction = "sendonly";
+            await videoTransceiver.sender.replaceTrack(videoTrack);
+          } else {
+            mediaStream.getTracks().forEach((tr) => pc.addTrack(tr, mediaStream));
+          }
+
+          const queuedIce = pendingRemoteIce;
+          pendingRemoteIce = [];
+          for (const cand of queuedIce) {
+            try {
+              await pc.addIceCandidate(cand);
+            } catch {
+              // ignore
+            }
+          }
+
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
           ws?.send(JSON.stringify({ type: "answer", sdp: answer.sdp }));
@@ -559,12 +593,15 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
         }
 
         case "ice": {
-          if (pc && msg.candidate) {
-            try {
-              await pc.addIceCandidate(msg.candidate);
-            } catch {
-              // ignore
-            }
+          if (!msg.candidate) break;
+          if (!pc || !hasRemoteDescription) {
+            pendingRemoteIce.push(msg.candidate);
+            break;
+          }
+          try {
+            await pc.addIceCandidate(msg.candidate);
+          } catch {
+            // ignore
           }
           break;
         }
