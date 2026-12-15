@@ -63,8 +63,15 @@ const hDiskCount = document.getElementById("hDiskCount");
 const hDiskList = document.getElementById("hDiskList");
 const hGpu = document.getElementById("hGpu");
 const hOs = document.getElementById("hOs");
+const hHostVersion = document.getElementById("hHostVersion");
 const hUptime = document.getElementById("hUptime");
 const hIps = document.getElementById("hIps");
+const btnOpenChangelog = document.getElementById("btnOpenChangelog");
+const btnOpenChangelogFooter = document.getElementById("btnOpenChangelogFooter");
+const changelogModal = document.getElementById("changelogModal");
+const btnCloseChangelog = document.getElementById("btnCloseChangelog");
+const qaDisplayOffExit = document.getElementById("qaDisplayOffExit");
+const LATEST_HOST_VERSION = "0.4.0";
 const hWolBadge = document.getElementById("hWolBadge");
 const hWolSummary = document.getElementById("hWolSummary");
 const hWolList = document.getElementById("hWolList");
@@ -633,6 +640,28 @@ function renderHealth(h) {
 
   hGpu.textContent = h.gpuName || "--";
   hOs.textContent = h.os || "--";
+  if (hHostVersion) {
+    const v = String(h.version || "").trim();
+    hHostVersion.textContent = v ? `v${v}` : "v0.3.x";
+    if (v !== LATEST_HOST_VERSION) {
+      const upd = document.createElement("button");
+      upd.type = "button";
+      upd.className = "host-ver-outdated";
+      upd.textContent = `Aggiorna → v${LATEST_HOST_VERSION}`;
+      upd.title = "Copia comando aggiornamento rapido o apri note";
+      upd.addEventListener("click", async () => {
+        if (remoteOS === "windows" || String(h.os || "").toLowerCase().includes("windows")) {
+          const cmd = "irm https://desk.verotek.io/update-win.ps1 | iex";
+          rememberInPageClipboard(cmd);
+          await copyPlainText(cmd);
+          showSessionToast("Comando aggiornamento Windows copiato e inviato al PC ✓", "ok");
+        } else {
+          changelogModal?.classList.remove("hidden");
+        }
+      });
+      hHostVersion.appendChild(upd);
+    }
+  }
   hUptime.textContent = formatUptime(h.uptimeSec);
   hIps.textContent = Array.isArray(h.lanIPs) && h.lanIPs.length ? h.lanIPs.join(", ") : "--";
   renderHealthWol(h.wol || null);
@@ -1811,7 +1840,32 @@ document.querySelectorAll(".qa-btn").forEach((btn) => {
   });
 });
 
+qaDisplayOffExit?.addEventListener("click", () => {
+  if (viewOnlySession || !dc || dc.readyState !== "open") return;
+  if (!confirm("Mettere il monitor remoto in standby e disconnettere subito la sessione? (Il PC resterà acceso.)")) return;
+  sendControl({ type: "system_action", action: "display_off" });
+  showSessionToast("Monitor remoto in standby · Chiusura sessione…", "ok");
+  setTimeout(() => teardown(true), 420);
+});
+
+btnOpenChangelog?.addEventListener("click", () => {
+  changelogModal?.classList.remove("hidden");
+});
+btnOpenChangelogFooter?.addEventListener("click", () => {
+  changelogModal?.classList.remove("hidden");
+});
+btnCloseChangelog?.addEventListener("click", () => {
+  changelogModal?.classList.add("hidden");
+});
+changelogModal?.addEventListener("click", (ev) => {
+  if (ev.target === changelogModal) changelogModal.classList.add("hidden");
+});
+
 window.addEventListener("keydown", (ev) => {
+  if (ev.code === "Escape" && changelogModal && !changelogModal.classList.contains("hidden")) {
+    changelogModal.classList.add("hidden");
+    return;
+  }
   handleVeroLocalShortcut(ev);
 });
 

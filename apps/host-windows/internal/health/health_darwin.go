@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"verodesk/host-windows/internal/protocol"
 	"verodesk/host-windows/internal/wol"
 )
 
@@ -118,6 +119,7 @@ func (c *Collector) Collect() Snapshot {
 		Status:     EvaluateOverallStatus(cpuPct, 0, disks),
 		HostName:   c.hostName,
 		OS:         "macOS (" + runtime.GOARCH + ")",
+		Version:    protocol.HostVersion,
 		CPUModel:   c.cpuModel,
 		CPUCores:   runtime.NumCPU(),
 		CPUPercent: cpuPct,

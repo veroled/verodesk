@@ -30,6 +30,11 @@ final class WebRTCClient: NSObject {
     var fpsText = "-- fps"
     var rttText = "-- ms"
     var health: RemoteHealth?
+    var eventsReport: RemoteEventsReport?
+    var isLoadingEvents = false
+    var lastActionMessage: String?
+    var lastActionOk = true
+    var privacyScreenActive = false
     var videoTrack: RTCVideoTrack?
 
     var onSessionSummary: ((SessionSummaryData) -> Void)?
@@ -74,6 +79,11 @@ final class WebRTCClient: NSObject {
         self.signalingBaseURL = signalingURL
         self.errorMessage = nil
         self.health = nil
+        self.eventsReport = nil
+        self.isLoadingEvents = false
+        self.lastActionMessage = nil
+        self.lastActionOk = true
+        self.privacyScreenActive = false
         self.viewOnly = false
         self.rttSamples = []
         self.sessionStartDate = nil
@@ -143,6 +153,10 @@ final class WebRTCClient: NSObject {
         hasRemoteDescription = false
         pendingRemoteCandidates = []
         videoTrack = nil
+        eventsReport = nil
+        isLoadingEvents = false
+        lastActionMessage = nil
+        privacyScreenActive = false
         sessionStartDate = nil
         isConnected = false
         isWaitingForFirstFrame = true
@@ -188,6 +202,29 @@ final class WebRTCClient: NSObject {
     func sendClipboard(_ text: String) {
         guard !text.isEmpty else { return }
         sendControl(["type": "clipboard_set", "text": text])
+    }
+
+    func requestEvents(filter: String = "crash", hours: Int = 72) {
+        isLoadingEvents = true
+        sendControl(["type": "events_get", "filter": filter, "hours": hours])
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(9))
+            if self?.isLoadingEvents == true {
+                self?.isLoadingEvents = false
+            }
+        }
+    }
+
+    func sendSystemAction(_ action: RemoteSystemAction) {
+        guard !viewOnly else { return }
+        lastActionMessage = "Invio comando sicuro…"
+        lastActionOk = true
+        sendControl(["type": "system_action", "action": action.rawValue])
+    }
+
+    func setPrivacyScreen(_ enabled: Bool) {
+        guard !viewOnly else { return }
+        sendControl(["type": "privacy_screen", "enabled": enabled])
     }
 
     func sendMouseMove(nx: Double, ny: Double) {
@@ -703,6 +740,23 @@ extension WebRTCClient: RTCDataChannelDelegate {
         if msgType == "health", let decoded = try? JSONDecoder().decode(RemoteHealth.self, from: data) {
             Task { @MainActor [weak self] in
                 self?.health = decoded
+            }
+        } else if msgType == "events_list", let decoded = try? JSONDecoder().decode(RemoteEventsReport.self, from: data) {
+            Task { @MainActor [weak self] in
+                self?.eventsReport = decoded
+                self?.isLoadingEvents = false
+            }
+        } else if msgType == "action_result" {
+            let ok = (raw["ok"] as? Bool) ?? false
+            let msg = (raw["message"] as? String) ?? (ok ? "Azione eseguita." : "Azione non riuscita.")
+            Task { @MainActor [weak self] in
+                self?.lastActionOk = ok
+                self?.lastActionMessage = msg
+            }
+        } else if msgType == "privacy_status" {
+            let enabled = (raw["enabled"] as? Bool) ?? false
+            Task { @MainActor [weak self] in
+                self?.privacyScreenActive = enabled
             }
         } else if msgType == "clipboard_update", let text = raw["text"] as? String, !text.isEmpty {
             Task { @MainActor in

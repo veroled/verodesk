@@ -11,12 +11,13 @@ const (
 	ActionTerminal     = "terminal"
 	ActionRestartShell = "restart_shell"
 	ActionLockScreen   = "lock_screen"
+	ActionDisplayOff   = "display_off"
 )
 
 // IsAllowed verifica che l'azione sia nella whitelist rigida.
 func IsAllowed(action string) bool {
 	switch strings.ToLower(strings.TrimSpace(action)) {
-	case ActionTaskManager, ActionTerminal, ActionRestartShell, ActionLockScreen:
+	case ActionTaskManager, ActionTerminal, ActionRestartShell, ActionLockScreen, ActionDisplayOff:
 		return true
 	default:
 		return false

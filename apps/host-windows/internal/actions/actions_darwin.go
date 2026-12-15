@@ -32,6 +32,12 @@ func executePlatform(action string) (string, error) {
 			return "", err
 		}
 		return "Schermo Mac messo in blocco/stop.", nil
+
+	case ActionDisplayOff:
+		if err := exec.Command("/usr/bin/pmset", "displaysleepnow").Start(); err != nil {
+			return "", err
+		}
+		return "Monitor Mac spento (standby display, Mac acceso).", nil
 	}
 	return "", fmt.Errorf("azione non supportata: %s", action)
 }

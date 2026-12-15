@@ -29,6 +29,7 @@ final class AppStore {
     var isLoadingDevices = false
     var isSigningInGoogle = false
     var isDeletingAccount = false
+    var wakingDeviceIds: Set<String> = []
     var language: AppLanguage = AppLanguage.detectSystem()
     var bannerMessage: String?
     var bannerIsError = false
@@ -243,7 +244,7 @@ final class AppStore {
         }
     }
 
-    func saveDevice(name: String, code: String, os: String, pin: String) async -> Bool {
+    func saveDevice(name: String, code: String, os: String, pin: String, mac: String = "") async -> Bool {
         guard let norm = VeroCodeFormatter.normalize(code) else {
             showBanner("Inserisci un codice VeroDesk valido a 9 cifre.", isError: true)
             return false
@@ -253,10 +254,11 @@ final class AppStore {
             showBanner("Inserisci un nome per il dispositivo.", isError: true)
             return false
         }
+        let normMac = LocalWoL.normalizeMAC(mac) ?? ""
 
         if let token = sessionToken, user != nil {
             do {
-                try await VeroDeskAPI.shared.saveDevice(token: token, code: norm, name: cleanName, os: os, pin: pin)
+                try await VeroDeskAPI.shared.saveDevice(token: token, code: norm, name: cleanName, os: os, pin: pin, mac: normMac)
                 await refreshDevices()
                 showBanner("Dispositivo salvato e sincronizzato cifrato.", isError: false)
                 return true
@@ -267,7 +269,16 @@ final class AppStore {
         }
 
         var local = KeychainStore.loadLocalDevices()
-        let entry = VeroDevice(id: "loc_\(norm)", code: norm, name: cleanName, os: os, pin: pin, hasPin: !pin.isEmpty, online: false)
+        let entry = VeroDevice(
+            id: "loc_\(norm)",
+            code: norm,
+            name: cleanName,
+            os: os,
+            pin: pin,
+            hasPin: !pin.isEmpty,
+            online: false,
+            mac: normMac.isEmpty ? nil : normMac
+        )
         if let idx = local.firstIndex(where: { $0.code == norm }) {
             local[idx] = entry
         } else {
@@ -277,6 +288,66 @@ final class AppStore {
         await refreshLocalOnlineStatus()
         showBanner("Dispositivo salvato nel Portachiavi iOS.", isError: false)
         return true
+    }
+
+    func wakeDevice(_ device: VeroDevice) async {
+        guard !wakingDeviceIds.contains(device.id) else { return }
+        guard let rawMac = device.mac, let normMac = LocalWoL.normalizeMAC(rawMac) else {
+            showBanner("Aggiungi prima l'indirizzo MAC del PC (Modifica dispositivo) per usare Wake-on-LAN.", isError: true)
+            return
+        }
+
+        wakingDeviceIds.insert(device.id)
+        defer { wakingDeviceIds.remove(device.id) }
+
+        var channels: [String] = []
+
+        // 1. Invio immediato UDP broadcast sulla Wi-Fi locale (funziona anche senza NAS)
+        let sentLocal = await Task.detached(priority: .userInitiated) {
+            LocalWoL.sendMagicPacket(mac: normMac)
+        }.value
+        if sentLocal {
+            channels.append("Wi-Fi LAN")
+        }
+
+        // 2. Invio parallelo via Cloud Peer/NAS Relay se autenticato (funziona anche da fuori ufficio)
+        if let token = sessionToken, user != nil {
+            do {
+                let res = try await VeroDeskAPI.shared.wakeDevice(token: token, id: device.id)
+                if res.alreadyOnline == true {
+                    showBanner("\(device.name) è già acceso e online.", isError: false)
+                    await refreshDevices()
+                    return
+                }
+                if let via = res.sentVia, !via.isEmpty {
+                    channels.append(contentsOf: via)
+                }
+            } catch {
+                if !sentLocal {
+                    showBanner(error.localizedDescription, isError: true)
+                    return
+                }
+            }
+        }
+
+        if channels.isEmpty {
+            showBanner("Impossibile inviare il Magic Packet a \(device.name).", isError: true)
+            return
+        }
+
+        showBanner("Magic Packet inviato a \(device.name) (\(channels.joined(separator: " + "))). Attesa accensione…", isError: false)
+
+        // Polling automatico ogni 3s fino a 36s per rilevare l'accensione
+        for _ in 0..<12 {
+            try? await Task.sleep(for: .seconds(3))
+            let status = await VeroDeskAPI.shared.fetchOnlineStatus(codes: [device.code])
+            if status[device.code] == true {
+                showBanner("\(device.name) si è acceso ed è ora ONLINE.", isError: false)
+                await refreshDevices()
+                return
+            }
+        }
+        showBanner("\(device.name) non risulta ancora online dopo 36s. Controlla cavo Ethernet e BIOS Wake-on-LAN.", isError: true)
     }
 
     func deleteDevice(_ device: VeroDevice) async {

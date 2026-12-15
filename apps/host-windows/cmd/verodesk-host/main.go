@@ -125,7 +125,13 @@ func main() {
 	requireConsent := flag.Bool("require-consent", false, "Chiedi conferma SEMPRE, anche per operatori già autorizzati")
 	unattended := flag.Bool("unattended", false, "Modalità server/totem senza operatore: accetta senza popup chi conosce il PIN")
 	noOverlay := flag.Bool("no-overlay", false, "Disattiva il bordo perimetrale e la barra sessione attiva sul monitor locale")
+	showVersion := flag.Bool("version", false, "Stampa la versione di VeroDesk Host ed esce")
 	flag.Parse()
+
+	if *showVersion {
+		fmt.Printf("VeroDesk Host v%s (%s/%s)\n", protocol.HostVersion, runtime.GOOS, runtime.GOARCH)
+		return
+	}
 
 	// Rileva quali flag sono stati passati esplicitamente da CLI
 	passed := map[string]bool{}
@@ -195,6 +201,7 @@ func main() {
 
 	encoder := capture.DetectEncoder(*encoderFlag)
 	w, h := input.GetScreenSize()
+	log.Printf("[host] Avvio VeroDesk Host v%s (%s/%s, %dx%d, encoder=%s)", protocol.HostVersion, runtime.GOOS, runtime.GOARCH, w, h, encoder)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

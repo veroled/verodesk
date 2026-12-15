@@ -116,16 +116,20 @@ actor VeroDeskAPI {
         return decoded.devices
     }
 
-    func saveDevice(token: String, code: String, name: String, os: String, pin: String, keepExistingPin: Bool = false) async throws {
+    func saveDevice(token: String, code: String, name: String, os: String, pin: String, mac: String = "", keepExistingPin: Bool = false) async throws {
         var req = authorizedRequest(path: "api/devices", method: "POST", token: token)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "code": code,
             "name": name,
             "os": os,
             "pin": pin,
             "keepExistingPin": keepExistingPin,
         ]
+        let cleanMac = mac.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanMac.isEmpty {
+            body["mac"] = cleanMac
+        }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, resp) = try await session.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw VeroAPIError.invalidResponse }
@@ -134,6 +138,26 @@ actor VeroDeskAPI {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
             throw VeroAPIError.serverError(msg ?? "Salvataggio dispositivo non riuscito.")
         }
+    }
+
+    struct WakeDeviceResponse: Decodable {
+        let ok: Bool?
+        let alreadyOnline: Bool?
+        let mac: String?
+        let sentVia: [String]?
+        let error: String?
+    }
+
+    func wakeDevice(token: String, id: String) async throws -> WakeDeviceResponse {
+        let req = authorizedRequest(path: "api/devices/\(id)/wol", method: "POST", token: token)
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw VeroAPIError.invalidResponse }
+        if http.statusCode == 401 { throw VeroAPIError.unauthorized }
+        let decoded = try? JSONDecoder().decode(WakeDeviceResponse.self, from: data)
+        if http.statusCode >= 400 {
+            throw VeroAPIError.serverError(decoded?.error ?? "Invio Wake-on-LAN cloud non riuscito.")
+        }
+        return decoded ?? WakeDeviceResponse(ok: true, alreadyOnline: false, mac: nil, sentVia: nil, error: nil)
     }
 
     func deleteDevice(token: String, id: String) async throws {
@@ -172,7 +196,7 @@ actor VeroDeskAPI {
             "tool": "verodesk-ios",
             "event": event,
             "os": "iOS",
-            "version": "1.0.0",
+            "version": "1.1.0",
             "host": "ios.desk.verotek.io",
             "path": "/app",
         ]

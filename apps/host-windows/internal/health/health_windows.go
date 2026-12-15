@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows/registry"
+	"verodesk/host-windows/internal/protocol"
 	"verodesk/host-windows/internal/wol"
 )
 
@@ -212,6 +213,7 @@ func (c *Collector) Collect() Snapshot {
 		Status:     EvaluateOverallStatus(cpuPct, ramPct, disks),
 		HostName:   c.hostName,
 		OS:         "Windows (" + runtime.GOARCH + ")",
+		Version:    protocol.HostVersion,
 		CPUModel:   c.cpuModel,
 		CPUCores:   runtime.NumCPU(),
 		CPUPercent: cpuPct,

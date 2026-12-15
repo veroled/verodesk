@@ -3,7 +3,7 @@ package actions
 import "testing"
 
 func TestWhitelistStrict(t *testing.T) {
-	allowed := []string{ActionTaskManager, ActionTerminal, ActionRestartShell, ActionLockScreen}
+	allowed := []string{ActionTaskManager, ActionTerminal, ActionRestartShell, ActionLockScreen, ActionDisplayOff}
 	for _, a := range allowed {
 		if !IsAllowed(a) {
 			t.Fatalf("azione legittima rifiutata: %s", a)

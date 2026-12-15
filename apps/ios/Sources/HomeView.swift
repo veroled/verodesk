@@ -14,6 +14,7 @@ struct HomeView: View {
     @State private var showAddSheet = false
     @State private var editingDevice: VeroDevice?
     @State private var showDeleteAccountConfirm = false
+    @State private var showWhatsNewSheet = false
 
     private var l10n: L10n { L10n(lang: store.language) }
 
@@ -109,14 +110,17 @@ struct HomeView: View {
                 Text(l10n.t("delete_confirm_msg"))
             }
             .sheet(isPresented: $showAddSheet) {
-                DeviceEditorSheet(existing: nil) { name, code, os, pin in
-                    await store.saveDevice(name: name, code: code, os: os, pin: pin)
+                DeviceEditorSheet(existing: nil) { name, code, os, pin, mac in
+                    await store.saveDevice(name: name, code: code, os: os, pin: pin, mac: mac)
                 }
             }
             .sheet(item: $editingDevice) { dev in
-                DeviceEditorSheet(existing: dev) { name, code, os, pin in
-                    await store.saveDevice(name: name, code: code, os: os, pin: pin)
+                DeviceEditorSheet(existing: dev) { name, code, os, pin, mac in
+                    await store.saveDevice(name: name, code: code, os: os, pin: pin, mac: mac)
                 }
+            }
+            .sheet(isPresented: $showWhatsNewSheet) {
+                WhatsNewSheet()
             }
         }
     }
@@ -412,18 +416,48 @@ struct HomeView: View {
                         .padding(.vertical, 2)
                         .background(Color.green.opacity(0.14), in: Capsule())
                 }
+                if device.hasMac {
+                    Text("WoL")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Color.orange)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(Color.orange.opacity(0.14), in: Capsule())
+                }
             }
 
             HStack(spacing: 8) {
-                Button {
-                    store.connectToDevice(device)
-                } label: {
-                    Text("Connetti")
-                        .font(.subheadline.weight(.semibold))
+                if !device.online && device.hasMac {
+                    Button {
+                        Task { await store.wakeDevice(device) }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if store.wakingDeviceIds.contains(device.id) {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "power")
+                            }
+                            Text(store.wakingDeviceIds.contains(device.id) ? "Accensione…" : "Accendi PC")
+                                .font(.subheadline.weight(.semibold))
+                        }
                         .frame(maxWidth: .infinity)
                         .frame(height: 36)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.orange)
+                    .disabled(store.wakingDeviceIds.contains(device.id))
+                } else {
+                    Button {
+                        store.connectToDevice(device)
+                    } label: {
+                        Text("Connetti")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 36)
+                    }
+                    .buttonStyle(.borderedProminent)
                 }
-                .buttonStyle(.borderedProminent)
 
                 Button {
                     editingDevice = device
@@ -586,6 +620,13 @@ struct HomeView: View {
             if let supportURL = URL(string: "https://desk.verotek.io/privacy/#supporto") {
                 Link(l10n.t("support"), destination: supportURL)
             }
+            Text("·")
+                .foregroundStyle(.tertiary)
+            Button("v1.1.0 · Novità") {
+                showWhatsNewSheet = true
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
             Spacer()
             Text("© 2026 VEROLED S.R.L.")
                 .foregroundStyle(.tertiary)
@@ -599,13 +640,14 @@ struct HomeView: View {
 
 struct DeviceEditorSheet: View {
     let existing: VeroDevice?
-    let onSave: (String, String, String, String) async -> Bool
+    let onSave: (String, String, String, String, String) async -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var code = ""
     @State private var os = "Windows"
     @State private var pin = ""
+    @State private var mac = ""
     @State private var isSaving = false
 
     var body: some View {
@@ -627,6 +669,12 @@ struct DeviceEditorSheet: View {
                 Section("Password / PIN (cifrato AES-256-GCM)") {
                     SecureField("Password o PIN opzionale", text: $pin)
                 }
+                Section("Wake-on-LAN (opzionale)") {
+                    TextField("MAC Address (es. B4:2E:99:A8:FE:4A)", text: $mac)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.system(.body, design: .monospaced))
+                }
             }
             .navigationTitle(existing == nil ? "Nuovo dispositivo" : "Modifica dispositivo")
             .navigationBarTitleDisplayMode(.inline)
@@ -638,7 +686,7 @@ struct DeviceEditorSheet: View {
                     Button("Salva") {
                         isSaving = true
                         Task {
-                            let ok = await onSave(name, code, os, pin)
+                            let ok = await onSave(name, code, os, pin, mac)
                             isSaving = false
                             if ok { dismiss() }
                         }
@@ -652,6 +700,7 @@ struct DeviceEditorSheet: View {
                     code = existing.formattedCode
                     os = existing.os.isEmpty ? "Windows" : existing.os
                     pin = existing.pin
+                    mac = existing.mac ?? ""
                 }
             }
         }

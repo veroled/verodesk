@@ -366,7 +366,7 @@
               <p class="eyebrow" data-i18n="downloadEyebrow">Scarica l'host o l'app</p>
               <h2>VeroDesk Host</h2>
             </div>
-            <span class="mvp-pill">v0.3.1 · by VEROLED</span>
+            <button type="button" id="btnOpenChangelog" class="mvp-pill mvp-pill-btn" title="Apri le note di aggiornamento">v0.4.0 · Novità</button>
           </div>
           <p class="download-notice" data-i18n="downloadNotice">
             Sul PC o Mac da controllare in modo completo (mouse, tastiera ScanCode multi-layout, auto-zoom sul campo di testo da mobile con ripristino dopo Invio, appunti bidirezionali, telemetria Salute PC, perimetro luminoso attivo con Disconnetti 1-clic e Schermo Privacy) installa VeroDesk Host firmato VEROLED. Su iPhone e iPad usa l'app nativa VeroDesk; da Android basta Chrome.
@@ -506,6 +506,7 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
         <a href="https://apps.apple.com/it/app/verodesk/id6846819014" target="_blank" rel="noopener">App Store (iOS/iPadOS)</a>
         <a href="/alternativa-anydesk/" data-i18n="footerAlt">Alternativa ad AnyDesk</a>
         <a href="#download" data-i18n="footerDownload">Scarica Host</a>
+        <button type="button" id="btnOpenChangelogFooter" class="footer-link-btn">Note di aggiornamento</button>
         <a href="/privacy/" data-i18n="footerPrivacy">Privacy &amp; Supporto</a>
         <a href="https://veroled.com/hardware/vc7/?utm_source=verodesk&utm_medium=footer&utm_campaign=vc7-core" target="_blank" rel="noopener">VC7 · VEROLED Core</a>
       </nav>
@@ -605,6 +606,7 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
         <dl class="health-meta">
           <div><dt>GPU</dt><dd id="hGpu">--</dd></div>
           <div><dt>Sistema</dt><dd id="hOs">--</dd></div>
+          <div><dt>Host</dt><dd id="hHostVersion" class="mono">--</dd></div>
           <div><dt>Uptime</dt><dd id="hUptime" class="mono">--</dd></div>
           <div><dt>IP LAN</dt><dd id="hIps" class="mono">--</dd></div>
         </dl>
@@ -631,6 +633,8 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
             <button type="button" class="btn-auth qa-btn" data-sys-action="terminal" id="qaTerminal">Terminale</button>
             <button type="button" class="btn-auth qa-btn" data-sys-action="restart_shell" id="qaRestartShell">Riavvia Esplora</button>
             <button type="button" class="btn-auth qa-btn" data-sys-action="lock_screen" id="qaLockScreen">Blocca schermo</button>
+            <button type="button" class="btn-auth qa-btn" data-sys-action="display_off" id="qaDisplayOff">Spegni monitor</button>
+            <button type="button" class="btn-auth qa-btn" id="qaDisplayOffExit">Spegni e esci</button>
           </div>
           <div id="hActionStatus" class="metric-sub qa-status hidden"></div>
         </div>
@@ -873,6 +877,50 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
             <strong>(A) Automatico</strong> — basta avere un altro PC o Mac del tuo account con VeroDesk acceso nella stessa rete dell'ufficio (fa da ponte da solo);
             <strong>(B) Relay NAS H24</strong> — inserisci l'URL del tuo relay NAS nel campo <em>URL relay NAS</em> della scheda dispositivo.
           </p>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODALE NOTE DI AGGIORNAMENTO (WEB, HOST WINDOWS/MACOS & APP IOS) -->
+  <div id="changelogModal" class="wol-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="changelogTitle">
+    <div class="wol-modal">
+      <div class="wol-modal-head">
+        <div>
+          <p class="eyebrow">Note di aggiornamento · Web, Software Host &amp; App iOS</p>
+          <h2 id="changelogTitle">Novità di VeroDesk</h2>
+        </div>
+        <button type="button" id="btnCloseChangelog" class="btn-auth" aria-label="Chiudi note di aggiornamento">Chiudi ✕</button>
+      </div>
+
+      <div class="changelog-releases">
+        <section class="wol-step-card">
+          <div class="changelog-ver-head">
+            <span class="wol-step-num">15 DICEMBRE 2026 · ULTIMA RELEASE</span>
+            <span class="changelog-tags">Web v0.4.0 · Host v0.4.0 · App iOS v1.1.0</span>
+          </div>
+          <h3>Controllo completo, diagnostica live e restyling Apple/Dieter Rams</h3>
+          <ul class="changelog-list">
+            <li><strong>Spegni monitor da remoto (DPMS):</strong> nuova azione <em>Spegni monitor</em> e <em>Spegni e esci</em> su Windows e macOS per mettere il display in standby reale lasciando acceso il PC.</li>
+            <li><strong>Screenshot copiato &amp; Ritaglio area:</strong> tasti rapidi sicuri (<code>Ctrl+Shift+S</code>, <code>Alt+S</code>, <code>Ctrl+Alt+A</code> per tutto lo schermo; <code>Alt+Shift+S</code> per ritaglio) compatibili con Safari e Chrome, più Screenshot 1-tap su App iOS.</li>
+            <li><strong>Registro Eventi remoto live &amp; Diagnostica 1-clic:</strong> dentro <em>Salute PC</em> (Web e iOS) leggi crash, spegnimenti imprevisti, errori servizi con deduplica automatica e copi l'intero report in un clic.</li>
+            <li><strong>Wake-on-LAN nativo su App iOS (v1.1.0):</strong> accendi il PC spento direttamente da iPhone/iPad sia via UDP locale in Wi-Fi (senza NAS) sia via Peer/NAS Relay da fuori ufficio.</li>
+            <li><strong>Copia/Incolla Safari &amp; Chrome istantaneo:</strong> focus persistente su <code>pasteTrap</code> per incollare con <code>Cmd+V</code> / <code>Ctrl+V</code> senza bollone "Incolla" né popup permessi.</li>
+            <li><strong>Restyling interfaccia &amp; check versione Host:</strong> tipografia SF Pro uniforme, pulsanti coerenti raggio 10 px, griglia download 3 colonne e controllo automatico versione VeroDesk Host in <em>Salute PC</em>.</li>
+          </ul>
+        </section>
+
+        <section class="wol-step-card">
+          <div class="changelog-ver-head">
+            <span class="wol-step-num">14 DICEMBRE 2026</span>
+            <span class="changelog-tags">Web v0.3.1 · Host v0.3.1 · App iOS v1.0.0</span>
+          </div>
+          <h3>App Store iOS live, Wake-on-LAN e guida BIOS</h3>
+          <ul class="changelog-list">
+            <li><strong>Pubblicazione App Store iOS/iPadOS (v1.0.0):</strong> accesso con Apple e Google, rubrica cifrata AES-256-GCM, auto-zoom intelligente sui campi di testo e cursore ad alta precisione.</li>
+            <li><strong>Wake-on-LAN &amp; check BIOS automatico:</strong> verifica scheda Ethernet, Magic Packet, Avvio Rapido Windows e guida BIOS passo-passo per marca scheda madre.</li>
+            <li><strong>Avvio video &lt; 1 secondo:</strong> ottimizzazione cattura hardware macOS VideoToolbox e Windows AMF/NVENC con riconnessione istantanea.</li>
+          </ul>
         </section>
       </div>
     </div>

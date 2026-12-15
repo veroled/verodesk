@@ -7,6 +7,18 @@ struct VeroUser: Codable, Sendable, Equatable {
     let provider: String
 }
 
+struct RemoteWolStatus: Codable, Sendable, Equatable {
+    let ready: Bool?
+    let mac: String?
+    let isEthernet: Bool?
+    let nicWolEnabled: Bool?
+    let fastStartupDisabled: Bool?
+    let boardVendor: String?
+    let boardModel: String?
+    let biosHint: String?
+    let issues: [String]?
+}
+
 struct VeroDevice: Codable, Identifiable, Sendable, Equatable {
     let id: String
     let code: String
@@ -15,9 +27,38 @@ struct VeroDevice: Codable, Identifiable, Sendable, Equatable {
     let pin: String
     let hasPin: Bool
     var online: Bool
+    let mac: String?
+    let wolStatus: RemoteWolStatus?
+
+    init(
+        id: String,
+        code: String,
+        name: String,
+        os: String,
+        pin: String,
+        hasPin: Bool,
+        online: Bool,
+        mac: String? = nil,
+        wolStatus: RemoteWolStatus? = nil
+    ) {
+        self.id = id
+        self.code = code
+        self.name = name
+        self.os = os
+        self.pin = pin
+        self.hasPin = hasPin
+        self.online = online
+        self.mac = mac
+        self.wolStatus = wolStatus
+    }
 
     var formattedCode: String {
         VeroCodeFormatter.format(code)
+    }
+
+    var hasMac: Bool {
+        guard let mac, !mac.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return true
     }
 }
 
@@ -33,6 +74,7 @@ struct RemoteDisk: Codable, Identifiable, Sendable, Equatable {
 struct RemoteHealth: Codable, Sendable, Equatable {
     let status: String
     let hostName: String
+    let version: String?
     let cpuPercent: Double
     let cpuModel: String
     let cpuCores: Int
@@ -44,10 +86,12 @@ struct RemoteHealth: Codable, Sendable, Equatable {
     let uptimeSec: Double
     let lanIPs: [String]
     let disks: [RemoteDisk]
+    let wol: RemoteWolStatus?
 
     init(
         status: String = "ok",
         hostName: String = "PC Remoto",
+        version: String? = nil,
         cpuPercent: Double = 0,
         cpuModel: String = "",
         cpuCores: Int = 0,
@@ -58,10 +102,12 @@ struct RemoteHealth: Codable, Sendable, Equatable {
         os: String = "",
         uptimeSec: Double = 0,
         lanIPs: [String] = [],
-        disks: [RemoteDisk] = []
+        disks: [RemoteDisk] = [],
+        wol: RemoteWolStatus? = nil
     ) {
         self.status = status
         self.hostName = hostName
+        self.version = version
         self.cpuPercent = cpuPercent
         self.cpuModel = cpuModel
         self.cpuCores = cpuCores
@@ -73,7 +119,50 @@ struct RemoteHealth: Codable, Sendable, Equatable {
         self.uptimeSec = uptimeSec
         self.lanIPs = lanIPs
         self.disks = disks
+        self.wol = wol
     }
+}
+
+struct RemoteEventEntry: Codable, Identifiable, Sendable, Equatable {
+    var id: String { "\(time)-\(eventId)-\(source)-\(message.prefix(24))" }
+    let time: String
+    let eventId: Int
+    let level: String
+    let source: String
+    let logName: String
+    let message: String
+    let count: Int
+
+    enum CodingKeys: String, CodingKey {
+        case time
+        case eventId = "id"
+        case level
+        case source
+        case logName
+        case message
+        case count
+    }
+}
+
+struct RemoteEventsReport: Codable, Sendable, Equatable {
+    let filter: String
+    let hours: Int
+    let os: String
+    let hostName: String
+    let generatedAt: String
+    let severity: String
+    let summary: String
+    let entries: [RemoteEventEntry]
+}
+
+enum RemoteSystemAction: String, CaseIterable, Identifiable, Sendable {
+    case taskManager = "task_manager"
+    case terminal = "terminal"
+    case restartShell = "restart_shell"
+    case lockScreen = "lock_screen"
+    case displayOff = "display_off"
+
+    var id: String { rawValue }
 }
 
 enum SessionQuality: String, CaseIterable, Identifiable, Sendable {

@@ -22,6 +22,8 @@ struct SessionView: View {
     @State private var isPointerActive = false
     @State private var clickPulseCounter = 0
     @State private var dismissedAxWarning = false
+    @State private var snapshotProxy = VideoSnapshotProxy()
+    @State private var toastMessage: String?
     @FocusState private var keyboardFocused: Bool
 
     private static let kbSentinel = "\u{200B}"
@@ -45,6 +47,7 @@ struct SessionView: View {
                     ZStack {
                         MetalVideoCanvas(
                             track: store.rtc.videoTrack,
+                            snapshotProxy: snapshotProxy,
                             onFirstFrame: { store.rtc.markFirstFrameRendered() },
                             onVideoSize: { size in videoSize = size }
                         )
@@ -92,6 +95,22 @@ struct SessionView: View {
                     vc7IgnitionOverlay
                         .transition(.opacity)
                 }
+
+                if let toast = toastMessage {
+                    VStack {
+                        Text(toast)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(.ultraThinMaterial, in: Capsule())
+                            .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                            .padding(.top, 12)
+                        Spacer()
+                    }
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
@@ -106,9 +125,19 @@ struct SessionView: View {
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden(true)
         .sheet(isPresented: $showHealthSheet) {
-            HealthSheetView(health: store.rtc.health)
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+            HealthSheetView(
+                rtc: store.rtc,
+                onDisplayOffAndDisconnect: {
+                    store.rtc.sendSystemAction(.displayOff)
+                    showToast("Monitor remoto in standby · Chiusura sessione…")
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(420))
+                        store.rtc.disconnect(emitSummary: true)
+                    }
+                }
+            )
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
         .onAppear {
             dismissedAxWarning = false
@@ -353,8 +382,38 @@ struct SessionView: View {
                     }
                     Divider()
                     Button {
+                        if let img = snapshotProxy.captureImage() {
+                            UIPasteboard.general.image = img
+                            showToast("Screenshot copiato negli appunti")
+                        } else {
+                            showToast("Attendi il video prima di scattare lo screenshot")
+                        }
+                    } label: {
+                        Label("Screenshot negli appunti", systemImage: "camera.viewfinder")
+                    }
+                    if !store.rtc.viewOnly {
+                        Button {
+                            let next = !store.rtc.privacyScreenActive
+                            store.rtc.setPrivacyScreen(next)
+                            showToast(next ? "Schermo privacy attivato" : "Schermo privacy disattivato")
+                        } label: {
+                            Label(
+                                store.rtc.privacyScreenActive ? "Disattiva schermo privacy" : "Attiva schermo privacy",
+                                systemImage: store.rtc.privacyScreenActive ? "eye" : "eye.slash"
+                            )
+                        }
+                        Button {
+                            store.rtc.sendSystemAction(.displayOff)
+                            showToast("Monitor remoto in standby DPMS")
+                        } label: {
+                            Label("Spegni monitor remoto", systemImage: "display.trianglebadge.exclamationmark")
+                        }
+                    }
+                    Divider()
+                    Button {
                         if let clip = UIPasteboard.general.string, !clip.isEmpty {
                             store.rtc.sendClipboard(clip)
+                            showToast("Appunti inviati al PC remoto")
                         }
                     } label: {
                         Label("Invia appunti iPhone al PC", systemImage: "doc.on.clipboard")
@@ -399,6 +458,20 @@ struct SessionView: View {
         case "critical": return .red
         case "warn": return .orange
         default: return .green
+        }
+    }
+
+    private func showToast(_ text: String) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            toastMessage = text
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.4))
+            if toastMessage == text {
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    toastMessage = nil
+                }
+            }
         }
     }
 

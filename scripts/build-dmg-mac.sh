@@ -39,6 +39,9 @@ STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/verodesk-dmg-stage.XXXXXX")"
 echo "=== Preparazione contenuto DMG in $STAGE_DIR ==="
 cp -R "$APP_BUNDLE" "$STAGE_DIR/VeroDeskHost.app"
 ln -s /Applications "$STAGE_DIR/Applications"
+if [ -f "$ROOT_DIR/CHANGELOG.md" ]; then
+  cp -f "$ROOT_DIR/CHANGELOG.md" "$STAGE_DIR/NOVITA.txt"
+fi
 
 cat > "$STAGE_DIR/LEGGIMI.txt" <<'EOF'
 VeroDesk Host per macOS

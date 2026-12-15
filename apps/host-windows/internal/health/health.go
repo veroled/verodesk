@@ -22,6 +22,7 @@ type Snapshot struct {
 	Status      string     `json:"status"` // ok | warn | critical
 	HostName    string     `json:"hostName"`
 	OS          string     `json:"os"`
+	Version     string     `json:"version,omitempty"`
 	CPUModel    string     `json:"cpuModel"`
 	CPUCores    int        `json:"cpuCores"`
 	CPUPercent  float64    `json:"cpuPercent"`

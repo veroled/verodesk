@@ -12,6 +12,13 @@ import (
 var (
 	user32Actions       = syscall.NewLazyDLL("user32.dll")
 	procLockWorkStation = user32Actions.NewProc("LockWorkStation")
+	procPostMessageW    = user32Actions.NewProc("PostMessageW")
+)
+
+const (
+	hwndBroadcast  = 0xFFFF
+	wmSysCommand   = 0x0112
+	scMonitorPower = 0xF170
 )
 
 func executePlatform(action string) (string, error) {
@@ -57,6 +64,18 @@ func executePlatform(action string) (string, error) {
 			return "", fmt.Errorf("LockWorkStation fallita: %v", err)
 		}
 		return "Schermo Windows bloccato.", nil
+
+	case ActionDisplayOff:
+		r, _, err := procPostMessageW.Call(
+			uintptr(hwndBroadcast),
+			uintptr(wmSysCommand),
+			uintptr(scMonitorPower),
+			uintptr(2), // 2 = spegnimento DPMS monitor (il PC resta acceso)
+		)
+		if r == 0 {
+			return "", fmt.Errorf("spegnimento monitor DPMS fallito: %v", err)
+		}
+		return "Monitor messo in standby DPMS (il PC resta acceso).", nil
 	}
 	return "", fmt.Errorf("azione non supportata: %s", action)
 }

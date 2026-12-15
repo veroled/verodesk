@@ -2,10 +2,24 @@ import SwiftUI
 import UIKit
 @preconcurrency import WebRTC
 
+@MainActor
+final class VideoSnapshotProxy {
+    weak var targetView: UIView?
+
+    func captureImage() -> UIImage? {
+        guard let view = targetView, view.bounds.width > 4, view.bounds.height > 4 else { return nil }
+        let renderer = UIGraphicsImageRenderer(bounds: view.bounds)
+        return renderer.image { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: false)
+        }
+    }
+}
+
 /// Rendering video hardware Metal (RTCMTLVideoView) incapsulato in contenitore clipsToBounds
 /// così il layer CAMetalLayer non può mai sbordare sopra la barra di controllo neanche a zoom 4×.
 struct MetalVideoCanvas: UIViewRepresentable {
     let track: RTCVideoTrack?
+    let snapshotProxy: VideoSnapshotProxy?
     let onFirstFrame: @MainActor () -> Void
     let onVideoSize: @MainActor (CGSize) -> Void
 
@@ -31,11 +45,13 @@ struct MetalVideoCanvas: UIViewRepresentable {
 
         container.addSubview(view)
         context.coordinator.videoView = view
+        snapshotProxy?.targetView = view
         return container
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
         guard let videoView = context.coordinator.videoView else { return }
+        snapshotProxy?.targetView = videoView
         if videoView.frame != uiView.bounds {
             videoView.frame = uiView.bounds
         }

@@ -886,6 +886,7 @@ func (a *HostAgent) approveViewerAuth() {
 		Type:                 "auth_ok",
 		HostName:             a.hostName,
 		OS:                   runtime.GOOS,
+		Version:              protocol.HostVersion,
 		Width:                w,
 		Height:               h,
 		Encoder:              a.opts.Encoder,
