@@ -29,7 +29,9 @@ export const DEFAULT_ICE_SERVERS = [
 const ALIAS_HOSTS = new Set(["desk.veroled.it", "desk.veroled.com"]);
 
 const DOWNLOAD_CONTENT_TYPES: Record<string, string> = {
+  "VeroDesk.exe": "application/vnd.microsoft.portable-executable",
   "VeroDesk-Windows-x64.zip": "application/zip",
+  "ffmpeg-win64.zip": "application/zip",
   "VeroDesk-macOS.dmg": "application/x-apple-diskimage",
   "VeroDesk-Presentazione-Business.pdf": "application/pdf",
 };

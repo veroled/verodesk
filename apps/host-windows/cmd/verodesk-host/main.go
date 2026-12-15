@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -22,6 +24,32 @@ import (
 	"verodesk/host-windows/internal/signaling"
 	webrtcagent "verodesk/host-windows/internal/webrtc"
 )
+
+const defaultRemoteSignalingURL = "wss://desk.verotek.io/ws"
+
+func generateRandomPIN6() string {
+	n, err := rand.Int(rand.Reader, big.NewInt(900_000))
+	if err != nil {
+		return "482917"
+	}
+	return fmt.Sprintf("%06d", 100_000+n.Int64())
+}
+
+func formatPINDisplay(p string) string {
+	if len(p) == 6 {
+		return p[:3] + " " + p[3:]
+	}
+	return p
+}
+
+func saveConfigFile(path string, cfg savedConfig) {
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(path, append(data, '\n'), 0o600)
+}
 
 type savedConfig struct {
 	Signaling string `json:"signaling,omitempty"`
@@ -112,9 +140,9 @@ func resolveWebDir(custom string) string {
 
 func main() {
 	cfgPathFlag := flag.String("config", filepath.Join(defaultConfigDir(), "config.json"), "Percorso file config.json persistente")
-	localMode := flag.Bool("local", true, "Avvia server locale integrato (Web Viewer + Signaling su LAN)")
+	localMode := flag.Bool("local", false, "Avvia server locale integrato (Web Viewer + Signaling su LAN)")
 	port := flag.Int("port", 8787, "Porta HTTP/WebSocket in modalità --local")
-	signalingURL := flag.String("signaling", "", "URL WebSocket del Cloudflare Worker")
+	signalingURL := flag.String("signaling", "", "URL WebSocket del Cloudflare Worker (default: wss://desk.verotek.io/ws)")
 	pin := flag.String("pin", "", "PIN opzionale per accesso immediato")
 	codeFlag := flag.String("code", "", "Codice VeroDesk manuale a 9 cifre (default: persistente del PC)")
 	fps := flag.Int("fps", 60, "Frame rate cattura schermo (30 o 60)")
@@ -176,6 +204,35 @@ func main() {
 		*noOverlay = *sc.DisableOverlay
 	}
 
+	// Default pronto 1-clic: se non è stato richiesto --local, collegati subito a desk.verotek.io
+	// e genera un PIN automatico a 6 cifre salvato in config.json (zero PowerShell per il cliente).
+	if !*localMode && *signalingURL == "" {
+		*signalingURL = defaultRemoteSignalingURL
+	}
+	if !*localMode && *pin == "" {
+		*pin = generateRandomPIN6()
+		sc.Signaling = *signalingURL
+		sc.PIN = *pin
+		if sc.FPS == 0 {
+			sc.FPS = *fps
+		}
+		if sc.Bitrate == "" {
+			sc.Bitrate = *bitrate
+		}
+		localFalse := false
+		sc.Local = &localFalse
+		if sc.LogFile == "" {
+			sc.LogFile = filepath.Join(filepath.Dir(*cfgPathFlag), "host.log")
+		}
+		saveConfigFile(*cfgPathFlag, sc)
+	}
+
+	// In modalità remota Windows senza --log-file esplicito, instrada i log tecnici su host.log
+	// così la finestra resta pulita e leggibile con ID VeroDesk e PIN bene in vista.
+	if *logFileFlag == "" && runtime.GOOS == "windows" && !*localMode {
+		*logFileFlag = filepath.Join(filepath.Dir(*cfgPathFlag), "host.log")
+	}
+
 	if *logFileFlag != "" {
 		_ = os.MkdirAll(filepath.Dir(*logFileFlag), 0o755)
 		if lf, err := os.OpenFile(*logFileFlag, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
@@ -199,12 +256,27 @@ func main() {
 		}
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Auto-bootstrap trasparente di FFmpeg su Windows (zero PowerShell/WinGet per il cliente)
+	if runtime.GOOS == "windows" && !capture.HasUsableFFmpeg() {
+		fmt.Println("============================================================")
+		fmt.Printf("  VERODESK — Controllo Remoto Assistito (v%s)\n", protocol.HostVersion)
+		fmt.Println("============================================================")
+		_, ffErr := capture.EnsureFFmpeg(ctx, func(status string) {
+			fmt.Printf("\r  %-56s", status)
+		})
+		fmt.Println()
+		if ffErr != nil {
+			log.Printf("[capture] Auto-bootstrap FFmpeg fallito: %v", ffErr)
+			fmt.Printf("  AVVISO: motore video non scaricato (%v).\n", ffErr)
+		}
+	}
+
 	encoder := capture.DetectEncoder(*encoderFlag)
 	w, h := input.GetScreenSize()
 	log.Printf("[host] Avvio VeroDesk Host v%s (%s/%s, %dx%d, encoder=%s)", protocol.HostVersion, runtime.GOOS, runtime.GOARCH, w, h, encoder)
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	wsTarget := *signalingURL
 	if wsTarget == "" && *localMode {
@@ -255,23 +327,30 @@ func main() {
 		}
 	}
 	fmt.Println("============================================================")
-	fmt.Printf("  VeroDesk Host (%s) — Controllo Remoto P2P 60 fps\n", osLabel)
+	fmt.Printf("  VERODESK — Controllo Remoto P2P 60 fps (v%s · %s)\n", protocol.HostVersion, osLabel)
 	fmt.Println("============================================================")
-	fmt.Printf("  ID VeroDesk : %s\n", protocol.FormatCode(code))
+	fmt.Println()
+	fmt.Println("  Comunica questi due codici al tecnico:")
+	fmt.Println()
+	fmt.Printf("    ID VeroDesk :  %s\n", protocol.FormatCode(code))
 	if *pin != "" {
-		fmt.Printf("  PIN accesso : %s\n", *pin)
+		fmt.Printf("    PIN accesso :  %s\n", formatPINDisplay(*pin))
 	} else {
-		fmt.Println("  PIN accesso : (nessuno — solo rete locale/test)")
+		fmt.Println("    PIN accesso :  (nessuno — solo rete locale/test)")
 	}
-	fmt.Printf("  Schermo     : %dx%d @ %d fps (%s, %s)\n", w, h, *fps, encoder, *bitrate)
+	fmt.Println()
+	fmt.Printf("  Schermo       :  %dx%d @ %d fps (%s, %s)\n", w, h, *fps, encoder, *bitrate)
 	if *signalingURL == "" && *localMode {
-		fmt.Printf("  Viewer PC   : http://localhost:%d\n", *port)
+		fmt.Printf("  Viewer PC     :  http://localhost:%d\n", *port)
 		for _, ip := range getLocalIPs() {
-			fmt.Printf("  Viewer LAN  : http://%s:%d\n", ip, *port)
+			fmt.Printf("  Viewer LAN    :  http://%s:%d\n", ip, *port)
 		}
 	} else {
-		fmt.Printf("  Signaling   : %s\n", wsTarget)
+		fmt.Printf("  Stato         :  Online e pronto (%s)\n", wsTarget)
 	}
+	fmt.Println()
+	fmt.Println("  Lascia aperta questa finestra durante l'assistenza.")
+	fmt.Println("  Chiudendola interrompi subito la connessione.")
 	fmt.Println("============================================================")
 
 	trustPath := filepath.Join(filepath.Dir(*cfgPathFlag), "trusted_viewers.json")

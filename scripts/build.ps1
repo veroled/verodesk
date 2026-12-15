@@ -14,12 +14,13 @@ Push-Location $hostDir
 go mod tidy
 go test -v ./...
 New-Item -ItemType Directory -Path $distDir -Force | Out-Null
-Write-Host '=== 3. Compilazione verodesk-host.exe (console) + verodesk-host-bg.exe (silenzioso) ==='
-go build -ldflags="-s -w" -o (Join-Path $distDir 'verodesk-host.exe') ./cmd/verodesk-host
+Write-Host '=== 3. Compilazione VeroDesk.exe + verodesk-host.exe + verodesk-host-bg.exe ==='
+go build -ldflags="-s -w" -o (Join-Path $distDir 'VeroDesk.exe') ./cmd/verodesk-host
+Copy-Item (Join-Path $distDir 'VeroDesk.exe') (Join-Path $distDir 'verodesk-host.exe') -Force
 go build -ldflags="-s -w -H=windowsgui" -o (Join-Path $distDir 'verodesk-host-bg.exe') ./cmd/verodesk-host
 Pop-Location
 
-foreach ($f in @('verodesk-host.exe','verodesk-host-bg.exe')) {
+foreach ($f in @('VeroDesk.exe','verodesk-host.exe','verodesk-host-bg.exe')) {
   $exe = Get-Item (Join-Path $distDir $f)
   Write-Host ("BUILD OK: {0} ({1:N2} MB)" -f $exe.FullName, ($exe.Length / 1MB))
 }

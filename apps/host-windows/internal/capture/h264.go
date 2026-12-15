@@ -21,47 +21,62 @@ import (
 var ErrCaptureStalled = errors.New("cattura video bloccata (watchdog 0 frame)")
 
 var (
-	ffmpegPathOnce   sync.Once
+	ffmpegPathMu     sync.Mutex
 	cachedFFmpegPath string
 )
 
-// ResolveFFmpegPath trova ffmpeg nel PATH oppure nei percorsi standard Windows/macOS (WinGet, Chocolatey, Homebrew).
+// SetFFmpegPath aggiorna esplicitamente il percorso di ffmpeg (usato dopo auto-bootstrap).
+func SetFFmpegPath(p string) {
+	ffmpegPathMu.Lock()
+	cachedFFmpegPath = p
+	ffmpegPathMu.Unlock()
+}
+
+// ResolveFFmpegPath trova ffmpeg nel PATH oppure nei percorsi standard Windows/macOS (VeroDesk AppData, WinGet, Chocolatey, Homebrew).
 func ResolveFFmpegPath() string {
-	ffmpegPathOnce.Do(func() {
-		if p, err := exec.LookPath("ffmpeg"); err == nil && p != "" {
-			cachedFFmpegPath = p
-			return
+	ffmpegPathMu.Lock()
+	defer ffmpegPathMu.Unlock()
+
+	if cachedFFmpegPath != "" && cachedFFmpegPath != "ffmpeg" {
+		if st, err := os.Stat(cachedFFmpegPath); err == nil && !st.IsDir() {
+			return cachedFFmpegPath
 		}
-		var candidates []string
-		if runtime.GOOS == "windows" {
-			if exe, err := os.Executable(); err == nil {
-				candidates = append(candidates, filepath.Join(filepath.Dir(exe), "ffmpeg.exe"))
-			}
-			if la := os.Getenv("LOCALAPPDATA"); la != "" {
-				candidates = append(candidates, filepath.Join(la, "Microsoft", "WinGet", "Links", "ffmpeg.exe"))
-				if matches, err := filepath.Glob(filepath.Join(la, "Microsoft", "WinGet", "Packages", "*FFmpeg*", "*", "bin", "ffmpeg.exe")); err == nil {
-					candidates = append(candidates, matches...)
-				}
-				if matches, err := filepath.Glob(filepath.Join(la, "Microsoft", "WinGet", "Packages", "*FFmpeg*", "*", "*", "bin", "ffmpeg.exe")); err == nil {
-					candidates = append(candidates, matches...)
-				}
-			}
-			candidates = append(candidates,
-				`C:\ffmpeg\bin\ffmpeg.exe`,
-				`C:\Program Files\ffmpeg\bin\ffmpeg.exe`,
-				`C:\ProgramData\chocolatey\bin\ffmpeg.exe`,
-			)
-		} else if runtime.GOOS == "darwin" {
-			candidates = append(candidates, "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg")
+	}
+
+	if p, err := exec.LookPath("ffmpeg"); err == nil && p != "" {
+		cachedFFmpegPath = p
+		return cachedFFmpegPath
+	}
+	var candidates []string
+	if runtime.GOOS == "windows" {
+		if exe, err := os.Executable(); err == nil {
+			candidates = append(candidates, filepath.Join(filepath.Dir(exe), "ffmpeg.exe"))
 		}
-		for _, c := range candidates {
-			if st, err := os.Stat(c); err == nil && !st.IsDir() {
-				cachedFFmpegPath = c
-				return
+		if la := os.Getenv("LOCALAPPDATA"); la != "" {
+			candidates = append(candidates, filepath.Join(la, "VeroDesk", "ffmpeg.exe"))
+			candidates = append(candidates, filepath.Join(la, "Microsoft", "WinGet", "Links", "ffmpeg.exe"))
+			if matches, err := filepath.Glob(filepath.Join(la, "Microsoft", "WinGet", "Packages", "*FFmpeg*", "*", "bin", "ffmpeg.exe")); err == nil {
+				candidates = append(candidates, matches...)
+			}
+			if matches, err := filepath.Glob(filepath.Join(la, "Microsoft", "WinGet", "Packages", "*FFmpeg*", "*", "*", "bin", "ffmpeg.exe")); err == nil {
+				candidates = append(candidates, matches...)
 			}
 		}
-		cachedFFmpegPath = "ffmpeg"
-	})
+		candidates = append(candidates,
+			`C:\ffmpeg\bin\ffmpeg.exe`,
+			`C:\Program Files\ffmpeg\bin\ffmpeg.exe`,
+			`C:\ProgramData\chocolatey\bin\ffmpeg.exe`,
+		)
+	} else if runtime.GOOS == "darwin" {
+		candidates = append(candidates, "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg")
+	}
+	for _, c := range candidates {
+		if st, err := os.Stat(c); err == nil && !st.IsDir() {
+			cachedFFmpegPath = c
+			return cachedFFmpegPath
+		}
+	}
+	cachedFFmpegPath = "ffmpeg"
 	return cachedFFmpegPath
 }
 

@@ -710,13 +710,29 @@ test("/api/ice-servers: fallback STUN senza segreti TURN, merge TURN con Cloudfl
   }
 });
 
-test("/download/: consente VeroDesk-Windows-x64.zip e VeroDesk-macOS.dmg e blocca altri file", async () => {
+test("/download/: consente VeroDesk.exe, VeroDesk-Windows-x64.zip, ffmpeg-win64.zip e VeroDesk-macOS.dmg e blocca altri file", async () => {
   const r2Objects = new Map([
     [
       "VeroDesk-macOS.dmg",
       {
         httpEtag: '"etag-dmg-1"',
         body: new Uint8Array([1, 2, 3, 4]),
+        writeHttpMetadata() {},
+      },
+    ],
+    [
+      "VeroDesk.exe",
+      {
+        httpEtag: '"etag-exe-1"',
+        body: new Uint8Array([77, 90, 0, 0]),
+        writeHttpMetadata() {},
+      },
+    ],
+    [
+      "ffmpeg-win64.zip",
+      {
+        httpEtag: '"etag-ff-1"',
+        body: new Uint8Array([80, 75, 3, 4]),
         writeHttpMetadata() {},
       },
     ],
@@ -741,6 +757,15 @@ test("/download/: consente VeroDesk-Windows-x64.zip e VeroDesk-macOS.dmg e blocc
   assert.equal(dmgRes.status, 200);
   assert.equal(dmgRes.headers.get("content-type"), "application/x-apple-diskimage");
   assert.match(dmgRes.headers.get("content-disposition") || "", /VeroDesk-macOS\.dmg/);
+
+  const exeRes = await worker.fetch(new Request("https://desk.verotek.io/download/VeroDesk.exe"), env, ctx);
+  assert.equal(exeRes.status, 200);
+  assert.equal(exeRes.headers.get("content-type"), "application/vnd.microsoft.portable-executable");
+  assert.match(exeRes.headers.get("content-disposition") || "", /VeroDesk\.exe/);
+
+  const ffRes = await worker.fetch(new Request("https://desk.verotek.io/download/ffmpeg-win64.zip"), env, ctx);
+  assert.equal(ffRes.status, 200);
+  assert.equal(ffRes.headers.get("content-type"), "application/zip");
 
   const badRes = await worker.fetch(new Request("https://desk.verotek.io/download/altro.exe"), env, ctx);
   assert.equal(badRes.status, 404);
