@@ -197,6 +197,10 @@ type Config struct {
 	Encoder string // auto | amf | nvenc | qsv | videotoolbox | x264
 	Input   string // auto | amf | ddagrab | gdigrab | avfoundation
 	GOOS    string // vuoto = runtime.GOOS (utile per test cross-platform)
+	// Monitor da catturare: Screen = "Capture screen N" (macOS) / output_idx ddagrab (Windows, adattatore 0).
+	Screen int
+	// Rettangolo del monitor nel desktop virtuale Windows (solo per gdigrab, Width>0 = attivo).
+	OffsetX, OffsetY, Width, Height int
 }
 
 // DetectEncoder rileva il miglior encoder H.264 disponibile su FFmpeg per il sistema corrente.
@@ -267,7 +271,7 @@ func BuildFFmpegArgs(cfg Config) []string {
 			"-framerate", fpsStr,
 			"-pixel_format", "uyvy422",
 			"-capture_cursor", "1",
-			"-i", "Capture screen 0:none",
+			"-i", fmt.Sprintf("Capture screen %d:none", max(cfg.Screen, 0)),
 		}
 	} else if inp == "gdigrab" {
 		// Fallback universale Windows GDI (funziona anche quando DXGI/AMF fallisce o va in stallo)
@@ -279,9 +283,16 @@ func BuildFFmpegArgs(cfg Config) []string {
 			"-f", "gdigrab",
 			"-framerate", fpsStr,
 			"-draw_mouse", "1",
-			"-i", "desktop",
 		}
-	} else if enc == "amf" && inp != "ddagrab" {
+		if cfg.Width > 0 && cfg.Height > 0 {
+			base = append(base,
+				"-offset_x", fmt.Sprintf("%d", cfg.OffsetX),
+				"-offset_y", fmt.Sprintf("%d", cfg.OffsetY),
+				"-video_size", fmt.Sprintf("%dx%d", cfg.Width, cfg.Height),
+			)
+		}
+		base = append(base, "-i", "desktop")
+	} else if enc == "amf" && inp != "ddagrab" && cfg.Screen <= 0 {
 		// Cattura 100% GPU zero-copy AMD AMF (VRAM -> h264_amf, 60.0 fps fissi, 0% CPU)
 		base = []string{
 			"-hide_banner",
@@ -298,7 +309,7 @@ func BuildFFmpegArgs(cfg Config) []string {
 			"-fflags", "nobuffer",
 			"-flags", "low_delay",
 			"-f", "lavfi",
-			"-i", fmt.Sprintf("ddagrab=framerate=%s:draw_mouse=1:dup_frames=1,hwdownload,format=bgra", fpsStr),
+			"-i", fmt.Sprintf("ddagrab=output_idx=%d:framerate=%s:draw_mouse=1:dup_frames=1,hwdownload,format=bgra", max(cfg.Screen, 0), fpsStr),
 		}
 	}
 
@@ -516,10 +527,12 @@ func Stream(ctx context.Context, cfg Config, onFrame func(AccessUnit)) error {
 					lastFrameAt = now
 					frameCount.Add(1)
 					lastFrameNs.Store(now.UnixNano())
+					// Durata reale tra due fotogrammi: tagliarla (es. a 120 ms dopo una pausa) disallinea
+					// l'orologio RTP dal tempo reale e il browser gonfia il buffer di riproduzione (cursore "fermo" per secondi).
 					if dt < 4*time.Millisecond {
 						dt = frameDur
-					} else if dt > 120*time.Millisecond {
-						dt = 120 * time.Millisecond
+					} else if dt > 5*time.Second {
+						dt = 5 * time.Second
 					}
 					u.Duration = dt
 					onFrame(u)

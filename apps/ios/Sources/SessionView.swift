@@ -372,6 +372,18 @@ struct SessionView: View {
                 .accessibilityLabel("Salute PC remoto")
 
                 Menu {
+                    if store.rtc.monitors.count > 1 {
+                        Section("Monitor del PC") {
+                            ForEach(store.rtc.monitors) { m in
+                                Button {
+                                    store.rtc.selectMonitor(m.index)
+                                    showToast("Passaggio a \(m.name)")
+                                } label: {
+                                    Label(m.label, systemImage: store.rtc.activeMonitor == m.index ? "checkmark" : "display")
+                                }
+                            }
+                        }
+                    }
                     ForEach(SessionQuality.allCases) { q in
                         Button {
                             quality = q

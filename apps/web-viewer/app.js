@@ -71,7 +71,7 @@ const btnOpenChangelogFooter = document.getElementById("btnOpenChangelogFooter")
 const changelogModal = document.getElementById("changelogModal");
 const btnCloseChangelog = document.getElementById("btnCloseChangelog");
 const qaDisplayOffExit = document.getElementById("qaDisplayOffExit");
-const LATEST_HOST_VERSION = "0.4.0";
+const LATEST_HOST_VERSION = "0.5.0";
 const hWolBadge = document.getElementById("hWolBadge");
 const hWolSummary = document.getElementById("hWolSummary");
 const hWolList = document.getElementById("hWolList");
@@ -86,6 +86,7 @@ const devMacInput = document.getElementById("devMacInput");
 const devWolRelayInput = document.getElementById("devWolRelayInput");
 
 const qualitySelect = document.getElementById("qualitySelect");
+const monitorSelect = document.getElementById("monitorSelect");
 const btnPrivacyScreen = document.getElementById("btnPrivacyScreen");
 const btnScreenshot = document.getElementById("btnScreenshot");
 const btnSnip = document.getElementById("btnSnip");
@@ -126,6 +127,12 @@ let pendingRemoteIce = [];
 let statsTimer = null;
 let sessionStart = 0;
 let rttSamples = [];
+// Qualità adattiva: se il ritardo di rete cresce (coda sul collegamento in uscita del PC remoto),
+// il video arriva in ritardo di secondi e il cursore sembra "bloccato". Si scende di un gradino.
+let rttMinSession = 0;
+let rttRecent = [];
+let lastAutoQualityAt = 0;
+const QUALITY_STEPS = ["ultra", "balanced", "light"];
 let lastCode = "";
 let lastPin = "";
 let cinemaAd = null;
@@ -804,6 +811,10 @@ function closeWolGuideModal() {
 
 function teardown(showSummaryScreen = false, reason = "") {
   healthDrawer.classList.add("hidden");
+  if (monitorSelect) {
+    monitorSelect.innerHTML = "";
+    monitorSelect.classList.add("hidden");
+  }
   exitSnipMode();
   lastHealthSnapshot = null;
   lastEventsReport = null;
@@ -960,6 +971,8 @@ async function startPeerConnection() {
             btnPrivacyScreen.textContent = privacyScreenActive ? "Privacy ON" : "Schermo privacy";
           }
         }
+      } else if (msg.type === "monitors" && Array.isArray(msg.monitors)) {
+        renderMonitorList(msg.monitors, Number(msg.active) || 0);
       } else if (msg.type === "cursor_state" && typeof msg.textInput === "boolean") {
         applyMobileTypingZoom(msg.textInput);
       } else if (msg.type === "events_list") {
@@ -1012,6 +1025,9 @@ async function startPeerConnection() {
     trackVero("session_start", { role: "viewer" });
     trackVero("sponsor_impression", { campaign: "vc7-core", slot: "session-bar" });
     rttSamples = [];
+    rttMinSession = 0;
+    rttRecent = [];
+    lastAutoQualityAt = Date.now();
   };
 
   pc.onicecandidate = (ev) => {
@@ -1061,6 +1077,7 @@ async function startPeerConnection() {
           const ms = Math.round(rep.currentRoundTripTime * 1000);
           hudRtt.textContent = `${ms} ms`;
           rttSamples.push(ms);
+          adaptQualityToRtt(ms);
         }
       });
     } catch {
@@ -1872,6 +1889,53 @@ window.addEventListener("keydown", (ev) => {
   }
   handleVeroLocalShortcut(ev);
 });
+
+// Elenco monitor del PC remoto: il selettore compare solo se ce n'è più di uno.
+function renderMonitorList(list, active) {
+  if (!monitorSelect) return;
+  monitorSelect.innerHTML = "";
+  for (const m of list) {
+    const opt = document.createElement("option");
+    opt.value = String(m.index);
+    const size = m.width && m.height ? ` · ${m.width}×${m.height}` : "";
+    opt.textContent = `${m.name || `Schermo ${Number(m.index) + 1}`}${size}`;
+    if (Number(m.index) === active) opt.selected = true;
+    monitorSelect.appendChild(opt);
+  }
+  monitorSelect.classList.toggle("hidden", list.length < 2);
+}
+
+monitorSelect?.addEventListener("change", () => {
+  const idx = Number(monitorSelect.value);
+  if (!Number.isFinite(idx)) return;
+  const label = monitorSelect.options[monitorSelect.selectedIndex]?.text || `Schermo ${idx + 1}`;
+  sendControl({ type: "select_monitor", monitor: idx });
+  beginWaitingForFrame(`Passaggio a ${label}…`);
+  focusRemoteCanvas();
+});
+
+function adaptQualityToRtt(ms) {
+  if (viewOnlySession || !qualitySelect || waitingForVideoFrame) return;
+  if (!rttMinSession || ms < rttMinSession) rttMinSession = ms;
+  rttRecent.push(ms);
+  if (rttRecent.length > 4) rttRecent.shift();
+  if (rttRecent.length < 4) return;
+  const soglia = Math.max(rttMinSession + 250, 350);
+  if (!rttRecent.every((v) => v > soglia)) return;
+  if (Date.now() - lastAutoQualityAt < 15000) return;
+  const cur = QUALITY_STEPS.indexOf(qualitySelect.value);
+  if (cur < 0 || cur >= QUALITY_STEPS.length - 1) return;
+  const next = QUALITY_STEPS[cur + 1];
+  lastAutoQualityAt = Date.now();
+  rttRecent = [];
+  qualitySelect.value = next;
+  const label = qualitySelect.options[qualitySelect.selectedIndex]?.text || next;
+  sendControl({ type: "quality", preset: next });
+  qualitySelect.title = `Connessione lenta: qualità ridotta automaticamente a ${label} per mantenere il mouse reattivo`;
+  qualitySelect.classList.add("is-flash");
+  setTimeout(() => qualitySelect.classList.remove("is-flash"), 2400);
+  trackVero("auto_quality", { to: next, rtt: ms });
+}
 
 qualitySelect.addEventListener("change", () => {
   const label = qualitySelect.options[qualitySelect.selectedIndex]?.text || qualitySelect.value;

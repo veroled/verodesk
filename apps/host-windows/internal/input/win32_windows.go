@@ -61,8 +61,8 @@ const (
 	cfUnicodeText = 13
 	gmemMoveable  = 0x0002
 
-	idcIBeam       = 32513
-	cursorShowing  = 0x00000001
+	idcIBeam      = 32513
+	cursorShowing = 0x00000001
 )
 
 type winPoint struct {
@@ -248,14 +248,13 @@ func clamp01(v float64) float64 {
 
 // MoveMouse sposta il cursore alle coordinate normalizzate (0..1, 0..1).
 func MoveMouse(x, y float64) {
-	nx := int32(math.Round(clamp01(x) * 65535.0))
-	ny := int32(math.Round(clamp01(y) * 65535.0))
+	nx, ny, extra := absoluteMouseCoords(x, y)
 	in := winInput{
 		itype: inputMouse,
 		mi: mouseInput{
 			dx:      nx,
 			dy:      ny,
-			dwFlags: mouseEventMove | mouseEventAbsolute,
+			dwFlags: mouseEventMove | mouseEventAbsolute | extra,
 		},
 	}
 	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
@@ -454,4 +453,3 @@ func WakeDisplay() {
 	procSendInput.Call(1, uintptr(unsafe.Pointer(&inMinus)), unsafe.Sizeof(inMinus))
 	time.Sleep(180 * time.Millisecond)
 }
-

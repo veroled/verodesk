@@ -13,6 +13,23 @@ static void vdGetMainDisplaySize(int *w, int *h) {
     *h = (int)bounds.size.height;
 }
 
+// Elenca i display attivi nello stesso ordine usato da FFmpeg avfoundation ("Capture screen N").
+static int vdListDisplays(int max, int *xs, int *ys, int *ws, int *hs, int *mains) {
+    CGDirectDisplayID ids[16];
+    uint32_t n = 0;
+    if (max > 16) max = 16;
+    if (CGGetActiveDisplayList((uint32_t)max, ids, &n) != kCGErrorSuccess) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        CGRect b = CGDisplayBounds(ids[i]);
+        xs[i] = (int)b.origin.x;
+        ys[i] = (int)b.origin.y;
+        ws[i] = (int)b.size.width;
+        hs[i] = (int)b.size.height;
+        mains[i] = CGDisplayIsMain(ids[i]) ? 1 : 0;
+    }
+    return (int)n;
+}
+
 static void vdPostMouse(int evType, double x, double y, int button, int clickCount) {
     CGPoint pt = CGPointMake(x, y);
     CGEventRef ev = CGEventCreateMouseEvent(NULL, (CGEventType)evType, pt, (CGMouseButton)button);
@@ -96,6 +113,7 @@ import "C"
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"os/exec"
 	"strings"
@@ -171,8 +189,30 @@ func IsTextInputFocused() bool {
 }
 
 func normToMacPoint(x, y float64) (float64, float64) {
+	if m := ActiveMonitor(); m != nil {
+		return mapToRect(x, y, m.X, m.Y, m.Width, m.Height)
+	}
 	w, h := GetScreenSize()
 	return clamp01(x) * float64(w), clamp01(y) * float64(h)
+}
+
+// ListMonitors elenca i display macOS attivi (indice = "Capture screen N" di avfoundation).
+func ListMonitors() []Monitor {
+	var xs, ys, ws, hs, mains [16]C.int
+	n := int(C.vdListDisplays(16, &xs[0], &ys[0], &ws[0], &hs[0], &mains[0]))
+	out := make([]Monitor, 0, n)
+	for i := 0; i < n; i++ {
+		name := fmt.Sprintf("Schermo %d", i+1)
+		if mains[i] != 0 {
+			name += " (principale)"
+		}
+		out = append(out, Monitor{
+			Index: i, Name: name,
+			X: int(xs[i]), Y: int(ys[i]), Width: int(ws[i]), Height: int(hs[i]),
+			Primary: mains[i] != 0, Output: i,
+		})
+	}
+	return out
 }
 
 // MoveMouse sposta il cursore su macOS (gestendo correttamente il drag se un tasto è premuto).
@@ -338,4 +378,3 @@ func WakeDisplay() {
 		}()
 	}
 }
-

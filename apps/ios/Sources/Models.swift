@@ -165,6 +165,16 @@ enum RemoteSystemAction: String, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
 }
 
+/// Schermo del PC remoto (messaggio "monitors" dell'host VeroDesk 0.5+).
+struct RemoteMonitor: Identifiable, Hashable, Sendable {
+    let index: Int
+    let name: String
+    let width: Int
+    let height: Int
+    var id: Int { index }
+    var label: String { width > 0 && height > 0 ? "\(name) · \(width)×\(height)" : name }
+}
+
 enum SessionQuality: String, CaseIterable, Identifiable, Sendable {
     case light
     case balanced

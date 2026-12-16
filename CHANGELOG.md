@@ -1,5 +1,13 @@
 # VeroDesk — Note di aggiornamento (Changelog)
 
+## v0.5.0 (Web & Host Windows/macOS) · App iOS v1.1.1 — 16/12/2026
+
+- **Più monitor:** l'host invia l'elenco degli schermi (`monitors`) e cambia schermo su `select_monitor`. macOS: `CGGetActiveDisplayList` = indice `Capture screen N` di avfoundation; Windows: DXGI adattatore 0 = `ddagrab output_idx`, schermi su un'altra GPU con `gdigrab` e offset. Il mouse viene mappato sul rettangolo dello schermo scelto (`MOUSEEVENTF_VIRTUALDESK` su Windows).
+- **Qualità adattiva (Web):** se il tempo di andata e ritorno resta oltre la soglia per 2 s, la qualità scende di un gradino (al massimo una volta ogni 15 s) per evitare secondi di ritardo sul cursore.
+- **Durate dei fotogrammi reali:** l'host non taglia più a 120 ms la durata dopo una pausa della cattura (disallineava l'orologio RTP dal tempo reale).
+- **Bitrate iniziale 8M** allineato al preset «Fluida 8M» del viewer (prima 10M).
+- **App iOS v1.1.1 (build 12):** selettore monitor nel menu sessione + correzione blocco mouse 3–5 s (commit 447c257, mai pubblicata con la build 10).
+
 ## v0.4.0 (Web & Host Windows/macOS) · App iOS v1.1.0 — 15/12/2026
 
 ### Web (`desk.verotek.io`)

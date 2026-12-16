@@ -35,6 +35,8 @@ final class WebRTCClient: NSObject {
     var lastActionMessage: String?
     var lastActionOk = true
     var privacyScreenActive = false
+    var monitors: [RemoteMonitor] = []
+    var activeMonitor = 0
     var videoTrack: RTCVideoTrack?
 
     var onSessionSummary: ((SessionSummaryData) -> Void)?
@@ -86,6 +88,8 @@ final class WebRTCClient: NSObject {
         self.lastActionMessage = nil
         self.lastActionOk = true
         self.privacyScreenActive = false
+        self.monitors = []
+        self.activeMonitor = 0
         self.viewOnly = false
         self.rttSamples = []
         self.sessionStartDate = nil
@@ -193,6 +197,11 @@ final class WebRTCClient: NSObject {
     }
 
     // MARK: - Control & Input Commands
+
+    func selectMonitor(_ index: Int) {
+        activeMonitor = index
+        sendControl(["type": "select_monitor", "monitor": index])
+    }
 
     func setQuality(_ quality: SessionQuality) {
         sendControl(["type": "quality", "preset": quality.rawValue])
@@ -792,6 +801,21 @@ extension WebRTCClient: RTCDataChannelDelegate {
             Task { @MainActor [weak self] in
                 self?.lastActionOk = ok
                 self?.lastActionMessage = msg
+            }
+        } else if msgType == "monitors", let list = raw["monitors"] as? [[String: Any]] {
+            let parsed = list.compactMap { m -> RemoteMonitor? in
+                guard let idx = m["index"] as? Int else { return nil }
+                return RemoteMonitor(
+                    index: idx,
+                    name: (m["name"] as? String) ?? "Schermo \(idx + 1)",
+                    width: (m["width"] as? Int) ?? 0,
+                    height: (m["height"] as? Int) ?? 0
+                )
+            }
+            let active = (raw["active"] as? Int) ?? 0
+            Task { @MainActor [weak self] in
+                self?.monitors = parsed
+                self?.activeMonitor = active
             }
         } else if msgType == "privacy_status" {
             let enabled = (raw["enabled"] as? Bool) ?? false

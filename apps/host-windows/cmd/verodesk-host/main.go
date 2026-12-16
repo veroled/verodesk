@@ -146,7 +146,7 @@ func main() {
 	pin := flag.String("pin", "", "PIN opzionale per accesso immediato")
 	codeFlag := flag.String("code", "", "Codice VeroDesk manuale a 9 cifre (default: persistente del PC)")
 	fps := flag.Int("fps", 60, "Frame rate cattura schermo (30 o 60)")
-	bitrate := flag.String("bitrate", "10M", "Bitrate video H.264 (es. 8M, 10M, 14M)")
+	bitrate := flag.String("bitrate", "8M", "Bitrate video H.264 (es. 8M, 10M, 14M)")
 	encoderFlag := flag.String("encoder", "auto", "Encoder video: auto, amf, nvenc, qsv, videotoolbox, x264")
 	webDirFlag := flag.String("web-dir", "", "Percorso cartella apps/web-viewer")
 	logFileFlag := flag.String("log-file", "", "Percorso file di log (usato in modalità background)")

@@ -97,7 +97,7 @@ func downloadFileWithProgress(ctx context.Context, urlStr, dstPath string, onPct
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "VeroDeskHost/0.4.0")
+	req.Header.Set("User-Agent", "VeroDeskHost/0.5.0")
 
 	client := &http.Client{Timeout: 180 * time.Second}
 	resp, err := client.Do(req)

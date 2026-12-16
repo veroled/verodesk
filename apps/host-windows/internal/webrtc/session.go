@@ -65,6 +65,7 @@ type HostAgent struct {
 	clipMu       sync.Mutex
 	lastClipText string
 	controlDC    *webrtc.DataChannel
+	activeScreen int // indice monitor catturato (0 = principale / primo)
 	pendingICE   []webrtc.ICECandidateInit
 }
 
@@ -473,6 +474,7 @@ func (a *HostAgent) startWebRTC(parentCtx context.Context, offerSDP string) erro
 				a.sessMu.Lock()
 				a.controlDC = dc
 				a.sessMu.Unlock()
+				a.sendMonitors()
 
 				// Baseline iniziale degli appunti remoti (senza sovrascrivere subito il viewer)
 				if initialClip, err := input.GetClipboardText(); err == nil {
@@ -606,23 +608,11 @@ func (a *HostAgent) restartCapture(parentCtx context.Context, videoTrack *webrtc
 	a.capStop = capCancel
 	a.curFPS = fps
 	a.curBitrate = bitrate
+	mon := input.FindMonitor(input.ListMonitors(), a.activeScreen)
 	a.sessMu.Unlock()
 
 	go func() {
-		var chain []capture.Config
-		if runtime.GOOS == "darwin" {
-			chain = []capture.Config{
-				{FPS: fps, Bitrate: bitrate, Encoder: a.opts.Encoder, Input: "avfoundation"},
-				{FPS: min(fps, 30), Bitrate: bitrate, Encoder: "x264", Input: "avfoundation"},
-			}
-		} else {
-			chain = []capture.Config{
-				{FPS: fps, Bitrate: bitrate, Encoder: a.opts.Encoder, Input: "auto"},
-				{FPS: fps, Bitrate: bitrate, Encoder: a.opts.Encoder, Input: "ddagrab"},
-				{FPS: fps, Bitrate: bitrate, Encoder: "x264", Input: "ddagrab"},
-				{FPS: min(fps, 30), Bitrate: bitrate, Encoder: "x264", Input: "gdigrab"},
-			}
-		}
+		chain := buildCaptureChain(runtime.GOOS, fps, bitrate, a.opts.Encoder, mon)
 
 		for attempt := 0; capCtx.Err() == nil; attempt++ {
 			cfg := chain[attempt%len(chain)]
@@ -770,6 +760,10 @@ func (a *HostAgent) handleControl(cm protocol.ControlMessage) {
 		}
 		log.Printf("[capture] Cambio qualità live richiesto: %s (%d fps, %s)", cm.Preset, fps, br)
 		a.restartCapture(pctx, vt, fps, br)
+	case "select_monitor":
+		a.selectMonitor(cm.Monitor)
+	case "monitors_get":
+		a.sendMonitors()
 	case "events_get":
 		go a.sendSystemEvents(cm.Filter, cm.Hours)
 	case "system_action":
@@ -936,7 +930,9 @@ func (a *HostAgent) resetPeerOnly() {
 	a.pc = nil
 	a.videoTrack = nil
 	a.controlDC = nil
+	a.activeScreen = 0
 	a.sessMu.Unlock()
+	input.SetActiveMonitor(nil)
 
 	if a.overlay != nil {
 		a.overlay.Stop()
@@ -957,3 +953,93 @@ func (a *HostAgent) closeSession() {
 	a.resetPeerOnly()
 }
 
+
+// buildCaptureChain prepara la sequenza di pipeline FFmpeg (con ripieghi) per il monitor scelto.
+// mon == nil: monitor principale come nelle versioni precedenti.
+func buildCaptureChain(goos string, fps int, bitrate, encoder string, mon *input.Monitor) []capture.Config {
+	screen := 0
+	if mon != nil {
+		screen = mon.Output
+	}
+	if goos == "darwin" {
+		if mon != nil {
+			screen = mon.Index
+		}
+		return []capture.Config{
+			{FPS: fps, Bitrate: bitrate, Encoder: encoder, Input: "avfoundation", Screen: screen},
+			{FPS: min(fps, 30), Bitrate: bitrate, Encoder: "x264", Input: "avfoundation", Screen: screen},
+		}
+	}
+	gdi := capture.Config{FPS: min(fps, 30), Bitrate: bitrate, Encoder: "x264", Input: "gdigrab"}
+	if mon != nil && !mon.Primary {
+		gdi.OffsetX, gdi.OffsetY, gdi.Width, gdi.Height = mon.X, mon.Y, mon.Width, mon.Height
+	}
+	// Monitor collegato a una seconda GPU: ddagrab (adattatore 0) non lo vede, si usa solo gdigrab.
+	if mon != nil && mon.Adapter != 0 {
+		gdi.FPS = fps
+		return []capture.Config{gdi}
+	}
+	return []capture.Config{
+		{FPS: fps, Bitrate: bitrate, Encoder: encoder, Input: "auto", Screen: screen},
+		{FPS: fps, Bitrate: bitrate, Encoder: encoder, Input: "ddagrab", Screen: screen},
+		{FPS: fps, Bitrate: bitrate, Encoder: "x264", Input: "ddagrab", Screen: screen},
+		gdi,
+	}
+}
+
+// sendMonitors invia al viewer l'elenco degli schermi del PC e quello attualmente trasmesso.
+func (a *HostAgent) sendMonitors() {
+	a.sessMu.Lock()
+	dc := a.controlDC
+	active := a.activeScreen
+	a.sessMu.Unlock()
+	if dc == nil || dc.ReadyState() != webrtc.DataChannelStateOpen {
+		return
+	}
+	list := input.ListMonitors()
+	if list == nil {
+		list = []input.Monitor{}
+	}
+	payload, err := json.Marshal(map[string]any{
+		"type":     "monitors",
+		"monitors": list,
+		"active":   active,
+	})
+	if err == nil {
+		_ = dc.SendText(string(payload))
+	}
+}
+
+// selectMonitor passa la trasmissione (video + mouse) a un altro schermo del PC.
+func (a *HostAgent) selectMonitor(index int) {
+	list := input.ListMonitors()
+	mon := input.FindMonitor(list, index)
+	if mon == nil {
+		log.Printf("[host] Monitor %d non trovato (%d disponibili)", index, len(list))
+		a.sendMonitors()
+		return
+	}
+	a.sessMu.Lock()
+	a.activeScreen = mon.Index
+	vt := a.videoTrack
+	pctx := a.parentCtx
+	fps := a.curFPS
+	br := a.curBitrate
+	a.sessMu.Unlock()
+	if mon.Primary && len(list) == 1 {
+		input.SetActiveMonitor(nil)
+	} else {
+		input.SetActiveMonitor(mon)
+	}
+	log.Printf("[host] Trasmissione spostata su %s (%dx%d @ %d,%d)", mon.Name, mon.Width, mon.Height, mon.X, mon.Y)
+	if fps <= 0 {
+		fps = a.opts.FPS
+	}
+	if br == "" {
+		br = a.opts.Bitrate
+	}
+	if vt != nil && pctx != nil {
+		a.restartCapture(pctx, vt, fps, br)
+	}
+	a.sendMonitors()
+}

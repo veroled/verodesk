@@ -28,7 +28,7 @@
 
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="preload" href="/assets/fonts/google-sans-flex-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="stylesheet" href="styles.css?v=20261215" />
+  <link rel="stylesheet" href="styles.css?v=20261216m" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -367,7 +367,7 @@
               <p class="eyebrow" data-i18n="downloadEyebrow">Scarica l'host o l'app</p>
               <h2>VeroDesk Host</h2>
             </div>
-            <button type="button" id="btnOpenChangelog" class="mvp-pill mvp-pill-btn" title="Apri le note di aggiornamento">v0.4.0 · Novità</button>
+            <button type="button" id="btnOpenChangelog" class="mvp-pill mvp-pill-btn" title="Apri le note di aggiornamento">v0.5.0 · Novità</button>
           </div>
           <p class="download-notice" data-i18n="downloadNotice">
             Sul PC o Mac da controllare in modo completo (mouse, tastiera ScanCode multi-layout, auto-zoom sul campo di testo da mobile con ripristino dopo Invio, appunti bidirezionali, telemetria Salute PC, perimetro luminoso attivo con Disconnetti 1-clic e Schermo Privacy) installa VeroDesk Host firmato VEROLED. Su iPhone e iPad usa l'app nativa VeroDesk; da Android basta Chrome.
@@ -563,6 +563,7 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
           <span data-i18n="btnHealth">Salute PC</span>
           <span id="hudCpuMini" class="mono muted">--%</span>
         </button>
+        <select id="monitorSelect" class="hud-select hidden" aria-label="Monitor del PC remoto" title="Scegli quale monitor del PC remoto vedere e controllare"></select>
         <select id="qualitySelect" class="hud-select" aria-label="Qualità video">
           <option value="balanced" selected>Fluida 8M</option>
           <option value="ultra">Ultra 14M</option>
@@ -910,7 +911,20 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
       <div class="changelog-releases">
         <section class="wol-step-card">
           <div class="changelog-ver-head">
-            <span class="wol-step-num">15 DICEMBRE 2026 · ULTIMA RELEASE</span>
+            <span class="wol-step-num">16 DICEMBRE 2026 · ULTIMA RELEASE</span>
+            <span class="changelog-tags">Web v0.5.0 · Host v0.5.0 · App iOS v1.1.1</span>
+          </div>
+          <h3>Più monitor e mouse sempre reattivo</h3>
+          <ul class="changelog-list">
+            <li><strong>Più monitor:</strong> se il PC remoto ha più schermi, nella barra della sessione compare il selettore per scegliere quale vedere e controllare (Windows e macOS, Web e App iOS). Il mouse segue lo schermo scelto.</li>
+            <li><strong>Mouse reattivo anche su connessioni lente:</strong> se il ritardo di rete cresce, la qualità scende da sola di un gradino invece di accumulare secondi di ritardo sul cursore.</li>
+            <li><strong>App iOS v1.1.1:</strong> corretto il blocco del mouse di 3–5 secondi con trackpad e trascinamento lento.</li>
+          </ul>
+        </section>
+
+        <section class="wol-step-card">
+          <div class="changelog-ver-head">
+            <span class="wol-step-num">15 DICEMBRE 2026</span>
             <span class="changelog-tags">Web v0.4.0 · Host v0.4.0 · App iOS v1.1.0</span>
           </div>
           <h3>Controllo completo, diagnostica live e restyling Apple/Dieter Rams</h3>
@@ -941,7 +955,7 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
   </div>
 
   <script src="https://telemetry.veroled.com/t.js" data-tool="verodesk" defer></script>
-  <script type="module" src="app.js?v=20261215b"></script>
+  <script type="module" src="app.js?v=20261216m"></script>
 </body>
 </html>
 

@@ -2982,7 +2982,7 @@ h2 {
 }
 
 /* Screenshot HUD, toast & area snip overlay */
-.hud-btn.is-flash {
+.hud-btn.is-flash, .hud-select.is-flash {
   background: rgba(48, 209, 88, 0.2) !important;
   border-color: transparent !important;
   color: #5ce07a !important;
