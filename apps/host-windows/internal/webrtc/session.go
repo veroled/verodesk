@@ -157,6 +157,8 @@ func (a *HostAgent) connectOnce(ctx context.Context) error {
 		for {
 			select {
 			case <-pingCtx.Done():
+				// Sblocca la lettura in attesa: senza, l'host non si chiude alla richiesta di arresto.
+				_ = conn.Close()
 				return
 			case <-t.C:
 				_ = a.sendSignal(protocol.SignalMessage{Type: "ping"})
