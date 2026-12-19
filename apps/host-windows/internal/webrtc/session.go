@@ -72,12 +72,19 @@ type HostAgent struct {
 	capAttiva    bool      // ha gia' inviato almeno un fotogramma
 	capTentativo int       // posizione nella catena dei metodi, conservata fra i riavvii
 	capMonitor   int
+	capFPS       int           // qualità con cui gira la cattura in corso
+	capBitrate   string
+	capFine      chan struct{} // chiuso quando l'ultima cattura ha rilasciato la scheda video
 	ultimoBlocco atomic.Int64
+	flusso       func(context.Context, capture.Config, func(capture.AccessUnit)) error
 }
 
 // attesaPrimoFrame: entro questo tempo una cattura appena avviata non si interrompe. Il watchdog di
 // capture.Stream (4,5 s / 7,5 s) decide da solo quando passare al metodo successivo.
 const attesaPrimoFrame = 9 * time.Second
+
+// attesaQualita raccoglie in un solo avvio le richieste ravvicinate (connessione, qualità, schermo).
+const attesaQualita = 200 * time.Millisecond
 
 // catturaInAvvio dice se un riavvio chiesto dal viewer ucciderebbe una cattura che sta ancora partendo.
 func catturaInAvvio(inCorso, attiva bool, avvio, adesso time.Time) bool {
@@ -95,6 +102,7 @@ func NewHostAgent(opts Options) *HostAgent {
 		healthCol: health.NewCollector(),
 		overlay:   notify.NewSessionOverlay(),
 		trust:     notify.NewTrustStore(opts.TrustStorePath),
+		flusso:    capture.Stream,
 	}
 }
 
@@ -643,17 +651,33 @@ func (a *HostAgent) restartCapture(parentCtx context.Context, videoTrack *webrtc
 	primoTentativo := a.capTentativo
 	capCtx, capCancel := context.WithCancel(parentCtx)
 	a.capStop = capCancel
+	precedente := a.capFine
+	fine := make(chan struct{})
+	a.capFine = fine
 	mon := input.FindMonitor(input.ListMonitors(), a.activeScreen)
 	a.sessMu.Unlock()
 
 	go func() {
+		defer close(fine)
+		// Due catture insieme si contendono la scheda video e la seconda resta a zero fotogrammi.
+		if precedente != nil {
+			<-precedente
+		}
+		// Il viewer manda la qualità appena si apre il canale: si parte direttamente con quella.
+		select {
+		case <-capCtx.Done():
+			return
+		case <-time.After(attesaQualita):
+		}
 		for attempt := primoTentativo; capCtx.Err() == nil; attempt++ {
 			a.sessMu.Lock()
 			// Riletta a ogni tentativo: la qualita' chiesta durante l'avvio vale dal metodo successivo.
-			chain := buildCaptureChain(runtime.GOOS, a.curFPS, a.curBitrate, a.opts.Encoder, mon)
+			fpsChiesti, bitrateChiesto := a.curFPS, a.curBitrate
+			chain := buildCaptureChain(runtime.GOOS, fpsChiesti, bitrateChiesto, a.opts.Encoder, mon)
 			cfg := chain[attempt%len(chain)]
 			if capCtx.Err() == nil {
 				a.capTentativo = attempt
+				a.capFPS, a.capBitrate = fpsChiesti, bitrateChiesto
 				a.capAvvio = time.Now()
 				a.capAttiva = false
 			}
@@ -666,10 +690,17 @@ func (a *HostAgent) restartCapture(parentCtx context.Context, videoTrack *webrtc
 				}
 				if frames == 1 {
 					a.sessMu.Lock()
+					nuoviFPS, nuovoBitrate := a.curFPS, a.curBitrate
+					daCambiare := false
 					if capCtx.Err() == nil {
 						a.capAttiva = true
+						daCambiare = nuoviFPS != fpsChiesti || nuovoBitrate != bitrateChiesto
 					}
 					a.sessMu.Unlock()
+					if daCambiare {
+						// Qualità chiesta mentre la cattura partiva: si applica ora che funziona.
+						go a.restartCapture(parentCtx, videoTrack, nuoviFPS, nuovoBitrate)
+					}
 					diag.Invia("info", "cattura-avviata", "", map[string]any{"encoder": cfg.Encoder, "input": cfg.Input, "fps": cfg.FPS, "tentativo": attempt})
 					log.Printf("[capture] Primo frame inviato su WebRTC (%s/%s, keyframe=%v, %d KB)", cfg.Encoder, cfg.Input, au.IsKeyFrame, len(au.Data)/1024)
 					a.sendCaptureStatus("streaming", cfg.Encoder, cfg.Input, "")
@@ -679,7 +710,7 @@ func (a *HostAgent) restartCapture(parentCtx context.Context, videoTrack *webrtc
 					Duration: au.Duration,
 				})
 			}
-			err := capture.Stream(capCtx, cfg, sendFrame)
+			err := a.flusso(capCtx, cfg, sendFrame)
 			if capCtx.Err() != nil {
 				return
 			}
@@ -725,6 +756,20 @@ func (a *HostAgent) controllaClic() {
 	}
 	if b, err := json.Marshal(map[string]string{"type": "input_blocked", "reason": motivo}); err == nil {
 		_ = dc.SendText(string(b))
+	}
+}
+
+// cambiaQualita riavvia la cattura solo se la qualità chiesta è diversa da quella in corso.
+func (a *HostAgent) cambiaQualita(fps int, bitrate string) {
+	a.sessMu.Lock()
+	vt, pctx := a.videoTrack, a.parentCtx
+	uguale := a.capStop != nil && a.capAttiva && a.capMonitor == a.activeScreen && a.capFPS == fps && a.capBitrate == bitrate
+	a.sessMu.Unlock()
+	if uguale {
+		return
+	}
+	if vt != nil && pctx != nil {
+		a.restartCapture(pctx, vt, fps, bitrate)
 	}
 }
 
@@ -818,13 +863,6 @@ func (a *HostAgent) handleControl(cm protocol.ControlMessage) {
 		log.Printf("[host] Schermo privacy richiesto=%v -> attivo=%v (supportato=%v)", cm.Enabled, active, supported)
 		a.sendPrivacyStatus(active, supported || !cm.Enabled)
 	case "quality":
-		a.sessMu.Lock()
-		vt := a.videoTrack
-		pctx := a.parentCtx
-		a.sessMu.Unlock()
-		if vt == nil || pctx == nil {
-			return
-		}
 		fps, br := 60, "10M"
 		switch cm.Preset {
 		case "ultra":
@@ -835,7 +873,7 @@ func (a *HostAgent) handleControl(cm protocol.ControlMessage) {
 			fps, br = 30, "3M"
 		}
 		log.Printf("[capture] Cambio qualità live richiesto: %s (%d fps, %s)", cm.Preset, fps, br)
-		a.restartCapture(pctx, vt, fps, br)
+		a.cambiaQualita(fps, br)
 	case "select_monitor":
 		a.selectMonitor(cm.Monitor)
 	case "monitors_get":

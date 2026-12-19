@@ -3,6 +3,7 @@
 ## Viewer web · Host v0.5.1 (preparato, non pubblicato) — 19/12/2026
 
 - **Video assente all'avvio:** il viewer lascia all'host il tempo di avviare la cattura invece di farla ripartire a 3,5 e 7 secondi; l'host 0.5.1 ignora i riavvii mentre la cattura sta partendo e conserva il punto raggiunto nella catena degli encoder.
+- **Cambio qualità:** l'host apriva la nuova cattura prima di chiudere la vecchia e, contendendosi la scheda video, il video si fermava. Ora ne gira una alla volta, la qualità scelta durante l'avvio viene applicata e il viewer non manda più un secondo riavvio.
 - **PC molto carico (Windows):** l'host 0.5.1 gira a priorità alta e la cattura sopra il normale; prima, con la CPU piena, video e clic restavano in coda dietro agli altri programmi.
 - **Clic che non arrivano:** l'host 0.5.1 riconosce gli input rifiutati (su Windows, finestra aperta come amministratore; su macOS, Accessibilità non concessa) e il viewer lo mostra.
 - **Registro errori `log.verotek.io`** (`apps/log/`): Worker e D1 nell'Unione Europea, 30 giorni. Il viewer invia i soli codici tecnici; sull'host è spento e si attiva con `--diagnostica`.

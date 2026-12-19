@@ -407,14 +407,15 @@ function clearStallTimer() {
 }
 
 let versioneHost = "";
-function armStallTimer(label) {
+function armStallTimer(label, cambioVoluto = false) {
   clearStallTimer();
   if (overlayRetryRow) overlayRetryRow.classList.add("hidden");
 
   // Auto-recovery 1 (t+3.5s): riavvia l'encoder sull'host automaticamente (funziona anche su host gia installati)
   // Gli host recenti cambiano da soli metodo di cattura: riavviarli mentre non arriva ancora nulla
-  // li farebbe ripartire dal primo metodo, senza mai provare quelli di riserva.
-  const hostSiRiprendeDaSolo = () => remoteHostHasNewProtocol && lastPacketsReceived === 0;
+  // li farebbe ripartire dal primo metodo, senza mai provare quelli di riserva. Lo stesso dopo un
+  // cambio di qualità: un secondo riavvio a 3,5 s apriva due catture insieme sul PC.
+  const hostSiRiprendeDaSolo = () => remoteHostHasNewProtocol && (cambioVoluto || lastPacketsReceived === 0);
   autoKickTimer = setTimeout(() => {
     if (!waitingForVideoFrame || viewOnlySession || hostSiRiprendeDaSolo()) return;
     if (dc && dc.readyState === "open") {
@@ -481,11 +482,11 @@ function revealRemoteVideo() {
   focusRemoteCanvas();
 }
 
-function beginWaitingForFrame(statusText) {
+function beginWaitingForFrame(statusText, cambioVoluto = false) {
   waitingForVideoFrame = true;
   baselineDecodedFrames = lastDecodedFrames;
   setIgnitionStatus(statusText || "Connessione sicura in corso…");
-  armStallTimer();
+  armStallTimer(undefined, cambioVoluto);
   if (typeof remoteVideo.requestVideoFrameCallback === "function") {
     remoteVideo.requestVideoFrameCallback(() => {
       if (remoteVideo.videoWidth > 0) revealRemoteVideo();
@@ -507,7 +508,7 @@ function segnalaErrore(livello, codice, messaggio = "", dettagli = {}) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         app: "verodesk-web",
-        versione: "20261219a",
+        versione: "20261219b",
         piattaforma: `${/Firefox/.test(navigator.userAgent) ? "Firefox" : /Edg\//.test(navigator.userAgent) ? "Edge" : /Chrome/.test(navigator.userAgent) ? "Chrome" : "Safari"}`,
         sessione: diagSessione,
         eventi: [{ id: crypto.randomUUID(), ts: Date.now(), livello, codice, messaggio: String(messaggio).slice(0, 300), dettagli }],
@@ -1998,7 +1999,7 @@ function adaptQualityToRtt(ms) {
 qualitySelect.addEventListener("change", () => {
   const label = qualitySelect.options[qualitySelect.selectedIndex]?.text || qualitySelect.value;
   sendControl({ type: "quality", preset: qualitySelect.value });
-  beginWaitingForFrame(`Ottimizzazione flusso · ${label}…`);
+  beginWaitingForFrame(`Ottimizzazione flusso · ${label}…`, true);
   focusRemoteCanvas();
 });
 
