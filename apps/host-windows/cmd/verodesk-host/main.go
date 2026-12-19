@@ -22,6 +22,7 @@ import (
 	"verodesk/host-windows/internal/diag"
 	"verodesk/host-windows/internal/input"
 	"verodesk/host-windows/internal/protocol"
+	"verodesk/host-windows/internal/screenshot"
 	"verodesk/host-windows/internal/signaling"
 	webrtcagent "verodesk/host-windows/internal/webrtc"
 )
@@ -67,6 +68,8 @@ type savedConfig struct {
 	DisableOverlay *bool  `json:"disableOverlay,omitempty"`
 	// Diagnostica invia errori tecnici a log.verotek.io: solo se l'utente la attiva.
 	Diagnostica *bool `json:"diagnostica,omitempty"`
+	// Screenshot attiva icona e scorciatoie per salvare lo schermo su Google Drive: spento di partenza.
+	Screenshot *bool `json:"screenshot,omitempty"`
 }
 
 func defaultConfigDir() string {
@@ -157,6 +160,8 @@ func main() {
 	unattended := flag.Bool("unattended", false, "Modalità server/totem senza operatore: accetta senza popup chi conosce il PIN")
 	noOverlay := flag.Bool("no-overlay", false, "Disattiva il bordo perimetrale e la barra sessione attiva sul monitor locale")
 	diagnostica := flag.Bool("diagnostica", false, "Invia gli errori tecnici a VEROTEK (nessuna schermata, PIN o contenuto)")
+	screenshotFlag := flag.Bool("screenshot", false, "Attiva gli screenshot con scorciatoia e Google Drive")
+	soloScreenshot := flag.Bool("solo-screenshot", false, "Solo screenshot: nessun controllo remoto, il PC non va online")
 	showVersion := flag.Bool("version", false, "Stampa la versione di VeroDesk Host ed esce")
 	flag.Parse()
 
@@ -207,8 +212,20 @@ func main() {
 	if !passed["diagnostica"] && sc.Diagnostica != nil {
 		*diagnostica = *sc.Diagnostica
 	}
+	if !passed["screenshot"] && sc.Screenshot != nil {
+		*screenshotFlag = *sc.Screenshot
+	}
 	if !passed["no-overlay"] && sc.DisableOverlay != nil {
 		*noOverlay = *sc.DisableOverlay
+	}
+
+	if *soloScreenshot {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := screenshot.Avvia(ctx, filepath.Dir(*cfgPathFlag)); err != nil {
+			log.Fatalf("Screenshot non disponibili: %v", err)
+		}
+		return
 	}
 
 	// Default pronto 1-clic: se non è stato richiesto --local, collegati subito a desk.verotek.io
@@ -288,6 +305,15 @@ func main() {
 	if *diagnostica {
 		chiudi := diag.Avvia(filepath.Dir(*cfgPathFlag), protocol.HostVersion)
 		defer chiudi()
+	}
+
+	if *screenshotFlag {
+		go func() {
+			// Un problema qui non deve mai fermare il controllo remoto.
+			if err := screenshot.Avvia(ctx, filepath.Dir(*cfgPathFlag)); err != nil {
+				log.Printf("[screenshot] Non attivo: %v", err)
+			}
+		}()
 	}
 
 	encoder := capture.DetectEncoder(*encoderFlag)

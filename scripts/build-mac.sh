@@ -28,7 +28,19 @@ echo "=== 2. Test Host Go (macOS) ==="
 
 echo "=== 3. Compilazione verodesk-host-mac (CGO CoreGraphics + VideoToolbox) ==="
 mkdir -p "$DIST_DIR" "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
-(cd "$HOST_DIR" && CGO_ENABLED=1 go build -ldflags="-s -w" -o "$DIST_DIR/verodesk-host-mac" ./cmd/verodesk-host)
+# Client Google «App desktop» per gli screenshot su Drive: il JSON scaricato da Google Cloud resta
+# fuori dal repository. Senza, il programma si compila lo stesso ma Drive risulta non disponibile.
+LDFLAGS="-s -w"
+GOOGLE_JSON="${VERODESK_GOOGLE_JSON:-$HOME/.config/verodesk/google-desktop.json}"
+if [ -f "$GOOGLE_JSON" ]; then
+  PKG="verodesk/host-windows/internal/screenshot"
+  LDFLAGS="$LDFLAGS -X $PKG.googleClientID=$(plutil -extract installed.client_id raw -o - "$GOOGLE_JSON")"
+  LDFLAGS="$LDFLAGS -X $PKG.googleClientSecret=$(plutil -extract installed.client_secret raw -o - "$GOOGLE_JSON")"
+  echo "Google Drive: client desktop trovato"
+else
+  echo "AVVISO: manca $GOOGLE_JSON, gli screenshot non potranno andare su Google Drive"
+fi
+(cd "$HOST_DIR" && CGO_ENABLED=1 go build -ldflags="$LDFLAGS" -o "$DIST_DIR/verodesk-host-mac" ./cmd/verodesk-host)
 
 echo "=== 4. Creazione bundle VeroDeskHost.app ($BUNDLE_ID) e firma Apple stabile ==="
 cp -f "$DIST_DIR/verodesk-host-mac" "$APP_BUNDLE/Contents/MacOS/verodesk-host-mac"
@@ -40,6 +52,10 @@ if [ -f "$HOST_DIR/macos-overlay/main.swift" ] && command -v swiftc >/dev/null 2
   cp -f "$DIST_DIR/verodesk-overlay" "$APP_BUNDLE/Contents/MacOS/verodesk-overlay"
   chmod +x "$APP_BUNDLE/Contents/MacOS/verodesk-overlay"
 fi
+
+echo "=== 4c. Compilazione helper nativo AppKit verodesk-screenshot ==="
+swiftc -O -target "$(uname -m)-apple-macos13.0" -framework AppKit -framework Carbon "$HOST_DIR/macos-screenshot/main.swift" -o "$DIST_DIR/verodesk-screenshot"
+cp -f "$DIST_DIR/verodesk-screenshot" "$APP_BUNDLE/Contents/MacOS/verodesk-screenshot"
 
 if [ -f "$HOST_DIR/assets/AppIcon.icns" ]; then
   cp -f "$HOST_DIR/assets/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
@@ -75,7 +91,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
   <key>LSUIElement</key>
   <true/>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>VeroDesk Host (VEROLED) trasmette lo schermo in sessione remota autorizzata.</string>
+  <string>VeroDesk Host (VEROLED) trasmette lo schermo in sessione remota autorizzata e, se lo attivi, salva i tuoi screenshot.</string>
 </dict>
 </plist>
 EOF

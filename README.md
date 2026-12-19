@@ -44,6 +44,10 @@ Alla prima esecuzione su macOS concedere in **Impostazioni di Sistema → Privac
 1. **Registrazione schermo** → *VeroDesk Host*
 2. **Accessibilità** → *VeroDesk Host* (per mouse e tastiera `CGEvent`)
 
+## Screenshot su Google Drive (host, spento di partenza)
+
+Con `"screenshot": true` in `config.json` (o `--screenshot`) compare un'icona con menu. Scorciatoie: Mac `⌃⌥3` schermo, `⌃⌥4` zona; Windows `Ctrl+Stamp`, `Ctrl+Shift+Stamp`. `--solo-screenshot` avvia solo questa funzione, senza controllo remoto. Configurazione Google e prova: [`docs/screenshot-google-drive.md`](docs/screenshot-google-drive.md).
+
 ## Modalità Internet (Cloudflare Worker)
 
 - **Web Viewer HTTPS:** `https://desk.verotek.io/`

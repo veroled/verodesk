@@ -1,5 +1,14 @@
 # VeroDesk — Note di aggiornamento (Changelog)
 
+## Screenshot con Google Drive · Host Windows/macOS (preparato, non pubblicato) — 19/12/2026
+
+- **Screenshot senza collegarsi a un altro PC:** icona nella barra dei menu (Mac) o vicino all'orologio (Windows) e scorciatoie. Mac: `⌃⌥3` lo schermo con il puntatore, `⌃⌥4` una zona. Windows: `Ctrl+Stamp` e `Ctrl+Shift+Stamp`.
+- **Google Drive:** si collega una volta dal menu. L'immagine va nella cartella «Screenshot» e negli appunti resta il link. Il file è privato: VeroDesk non crea mai condivisioni.
+- **Niente si perde:** l'immagine è subito negli appunti; senza rete, senza permesso o con lo spazio finito resta in Immagini › VeroDesk, un avviso lo dice e dal menu si invia più tardi, senza doppioni. Se nel frattempo si è copiato altro, il link non lo sovrascrive.
+- **Privacy:** permesso `drive.file` (solo i file creati da VeroDesk). Immagini e token vanno dal PC a Google, mai sui nostri server; il token è nel Portachiavi o cifrato con DPAPI.
+- **Spento di partenza:** si attiva con `"screenshot": true` in `config.json` o `--screenshot`; `--solo-screenshot` lo usa senza controllo remoto.
+- Testi in italiano, inglese, cinese e arabo. Viewer web e app iOS invariati.
+
 ## Viewer web · Host v0.5.1 (preparato, non pubblicato) — 19/12/2026
 
 - **Video assente all'avvio:** il viewer lascia all'host il tempo di avviare la cattura invece di farla ripartire a 3,5 e 7 secondi; l'host 0.5.1 ignora i riavvii mentre la cattura sta partendo e conserva il punto raggiunto nella catena degli encoder.

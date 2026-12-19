@@ -33,6 +33,9 @@ if [ -d "$SRC_APP" ]; then
   cp -f "$SRC_APP/Contents/Info.plist" "$DST_APP/Contents/Info.plist"
   cp -f "$SRC_APP/Contents/MacOS/verodesk-host-mac" "$DST_EXEC"
   chmod +x "$DST_EXEC"
+  if [ -f "$SRC_APP/Contents/MacOS/verodesk-screenshot" ]; then
+    cp -f "$SRC_APP/Contents/MacOS/verodesk-screenshot" "$DST_APP/Contents/MacOS/verodesk-screenshot"
+  fi
   if [ -d "$SRC_APP/Contents/_CodeSignature" ]; then
     mkdir -p "$DST_APP/Contents/_CodeSignature"
     cp -f "$SRC_APP/Contents/_CodeSignature/CodeResources" "$DST_APP/Contents/_CodeSignature/CodeResources" 2>/dev/null || true

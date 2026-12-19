@@ -33,3 +33,12 @@
 - ⛔ Mai codici PC, PIN, nomi, varchi, indirizzi, token, testo digitato o immagini. Il server accetta solo le chiavi di dettaglio elencate in `apps/log/src/schema.js`.
 - Nei programmi installati dai clienti l'invio è spento e parte solo su consenso (verdetto del Sovrano, 19/12/2026).
 - Un programma nuovo si aggiunge all'elenco `app` dello schema, poi usa lo stesso `POST /v1/eventi`.
+
+## 6. Screenshot con Google Drive (19/12/2026)
+- Richiesta del titolare; progetto approvato dal Sovrano. Vive nell'host (`internal/screenshot`), non nel viewer: deve funzionare anche senza una sessione.
+- ⛔ Solo il permesso `drive.file`. ⛔ Mai chiamare `permissions`: il file resta privato.
+- ⛔ Immagini e token Google non passano dal nostro Worker. Client OAuth «App desktop» separato da quello web dell'accesso, PKCE e ritorno su `127.0.0.1`; token nel Portachiavi / DPAPI.
+- Il JSON del client Google resta fuori dal repository: lo leggono gli script di build. Procedura in `docs/screenshot-google-drive.md`.
+- Prima il file e gli appunti, poi la rete: la copia locale si toglie solo dopo la conferma di Google.
+- Helper macOS separato (`verodesk-screenshot`): un vecchio `verodesk-overlay` già installato, chiamato con un'opzione nuova, mostrerebbe il bordo di sessione.
+- Spento di partenza, per non far comparire icona e scorciatoie sui PC dei clienti già installati.
