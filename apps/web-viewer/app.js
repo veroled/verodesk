@@ -161,6 +161,12 @@ let mobileAutoZoomed = false;
 let lastWolInfo = null;
 let lastWolSyncedKey = "";
 let wolPollTimer = null;
+let renderedDevices = [];
+let devicesPollTimer = null;
+let devicesRefreshInFlight = false;
+let lastDevicesStatusRefreshAt = 0;
+const DEVICES_STATUS_POLL_MS = 15_000;
+const DEVICES_FOCUS_THROTTLE_MS = 3_000;
 let lastHealthSnapshot = null;
 let lastEventsReport = null;
 let currentEventsFilter = "crash";
@@ -1167,6 +1173,7 @@ function connect(codeDigits, pin) {
     switch (msg.type) {
       case "host_offline":
         teardown(false, "Nessun PC online con questo ID VeroDesk.");
+        void refreshDevicesStatus({ force: true });
         break;
       case "peer_ready":
       case "peer_joined": {
@@ -2336,6 +2343,7 @@ async function saveQuickAccessDevice({ code, name, pin, os }) {
 }
 
 function renderDeviceCards(list) {
+  renderedDevices = Array.isArray(list) ? list.map((d) => ({ ...d })) : [];
   devicesList.innerHTML = "";
   if (!list.length) {
     const empty = document.createElement("p");
@@ -2426,7 +2434,7 @@ function renderDeviceCards(list) {
             wolPollTimer = setInterval(async () => {
               ticks++;
               try {
-                const stRes = await fetch(`/api/online?codes=${encodeURIComponent(d.code)}`);
+                const stRes = await fetch(`/api/online?codes=${encodeURIComponent(d.code)}`, { cache: "no-store" });
                 const stJson = await stRes.json().catch(() => ({}));
                 if (stJson?.status?.[d.code]) {
                   clearInterval(wolPollTimer);
@@ -2497,28 +2505,71 @@ function renderDeviceCards(list) {
   });
 }
 
+async function refreshDevicesStatus({ force = false } = {}) {
+  if (devicesRefreshInFlight || !renderedDevices.length || wolPollTimer) return;
+  if (!force && (document.visibilityState !== "visible" || viewHome.classList.contains("hidden"))) {
+    return;
+  }
+  const now = Date.now();
+  if (!force && now - lastDevicesStatusRefreshAt < DEVICES_FOCUS_THROTTLE_MS) {
+    return;
+  }
+  devicesRefreshInFlight = true;
+  try {
+    const codesParam = renderedDevices.map((d) => d.code).join(",");
+    const stRes = await fetch(`/api/online?codes=${encodeURIComponent(codesParam)}`, { cache: "no-store" });
+    if (!stRes.ok) return;
+    const stJson = await stRes.json();
+    const statusMap = stJson?.status || {};
+    lastDevicesStatusRefreshAt = Date.now();
+    let changed = false;
+    const updated = renderedDevices.map((d) => {
+      const nextOnline = Boolean(statusMap[d.code]);
+      if (Boolean(d.online) !== nextOnline) changed = true;
+      return { ...d, online: nextOnline };
+    });
+    if (changed) {
+      renderDeviceCards(updated);
+    }
+  } catch {
+    // ignore
+  } finally {
+    devicesRefreshInFlight = false;
+  }
+}
+
+function ensureDevicesStatusPolling() {
+  if (devicesPollTimer) return;
+  devicesPollTimer = setInterval(() => {
+    void refreshDevicesStatus();
+  }, DEVICES_STATUS_POLL_MS);
+}
+
 async function loadDevices() {
   try {
     if (isAccountLoggedIn) {
-      const res = await fetch("/api/devices");
+      const res = await fetch("/api/devices", { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       devicesEyebrow.textContent = "Account personale · Sincronizzato cifrato AES-256-GCM";
       devicesTitle.textContent = "I miei dispositivi";
       devicesSection.classList.remove("hidden");
+      lastDevicesStatusRefreshAt = Date.now();
       renderDeviceCards(Array.isArray(data.devices) ? data.devices : []);
+      ensureDevicesStatusPolling();
       return;
     }
 
     const localList = readLocalDevices();
     if (!localList.length) {
+      renderedDevices = [];
       devicesSection.classList.add("hidden");
       return;
     }
     let statusMap = {};
     try {
       const codesParam = localList.map((d) => d.code).join(",");
-      const stRes = await fetch(`/api/online?codes=${encodeURIComponent(codesParam)}`);
+      const stRes = await fetch(`/api/online?codes=${encodeURIComponent(codesParam)}`, { cache: "no-store" });
       if (stRes.ok) {
         const stJson = await stRes.json();
         statusMap = stJson.status || {};
@@ -2534,7 +2585,9 @@ async function loadDevices() {
     devicesEyebrow.textContent = "Accesso rapido 1-clic · Salvato su questo browser";
     devicesTitle.textContent = "Accesso rapido";
     devicesSection.classList.remove("hidden");
+    lastDevicesStatusRefreshAt = Date.now();
     renderDeviceCards(enriched);
+    ensureDevicesStatusPolling();
   } catch {
     // ignore
   }
@@ -2549,7 +2602,7 @@ async function initAccount() {
   }
 
   try {
-    const res = await fetch("/api/me");
+    const res = await fetch("/api/me", { cache: "no-store" });
     if (!res.ok) {
       await loadDevices();
       return;
@@ -2640,7 +2693,28 @@ btnBackHome.addEventListener("click", () => {
   loadDevices();
 });
 
-btnRefreshDevices?.addEventListener("click", () => loadDevices());
+btnRefreshDevices?.addEventListener("click", async () => {
+  if (btnRefreshDevices.disabled) return;
+  const orig = btnRefreshDevices.textContent;
+  btnRefreshDevices.disabled = true;
+  btnRefreshDevices.textContent = "Aggiornamento…";
+  try {
+    await loadDevices();
+  } finally {
+    btnRefreshDevices.disabled = false;
+    btnRefreshDevices.textContent = orig;
+  }
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    void refreshDevicesStatus();
+  }
+});
+
+window.addEventListener("focus", () => {
+  void refreshDevicesStatus();
+});
 btnOpenWolGuideHome?.addEventListener("click", () => openWolGuideModal(null, ""));
 btnOpenWolGuideHealth?.addEventListener("click", () => openWolGuideModal(lastWolInfo, hHostTitle?.textContent || ""));
 btnCloseWolGuide?.addEventListener("click", closeWolGuideModal);

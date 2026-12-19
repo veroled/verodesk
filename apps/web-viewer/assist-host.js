@@ -190,6 +190,7 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
   let selectedTtlSec = 0; // 0 = Solo questa sessione
   let sessionExpiresAt = 0;
   let countdownInterval = null;
+  let pingInterval = null;
   let singleSessionMode = true;
   let currentModeLabel = "Solo questa sessione";
 
@@ -411,6 +412,13 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
     }
   }
 
+  function clearPing() {
+    if (pingInterval) {
+      clearInterval(pingInterval);
+      pingInterval = null;
+    }
+  }
+
   function stopSharingOnly(sendBye = true, reason = "Sessione di assistenza terminata dall'utente.") {
     clearCountdown();
     sessionApproved = false;
@@ -440,6 +448,7 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
   }
 
   function stopListening(reason = "") {
+    clearPing();
     stopSharingOnly(true, reason || "Assistenza disattivata.");
     if (ws) {
       try { ws.close(); } catch { /* ignore */ }
@@ -466,6 +475,16 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
     ws = new WebSocket(wsUrl);
     ws.onopen = () => {
       listening = true;
+      clearPing();
+      pingInterval = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          try {
+            ws.send(JSON.stringify({ type: "ping" }));
+          } catch {
+            // ignore
+          }
+        }
+      }, 25_000);
       btnStart.textContent = "Disattiva codice";
       btnStart.classList.remove("btn-primary");
       btnStart.classList.add("btn-secondary");
@@ -622,6 +641,7 @@ export function initAssistHost({ signalingInput, defaultSignalingUrl, track, get
     };
 
     ws.onclose = () => {
+      clearPing();
       if (listening) {
         stopListening("Connessione al signaling chiusa.");
       }

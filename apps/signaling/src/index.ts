@@ -28,6 +28,17 @@ export const DEFAULT_ICE_SERVERS = [
 
 const ALIAS_HOSTS = new Set(["desk.veroled.it", "desk.veroled.com"]);
 
+// L'host desktop (Windows/macOS) e l'host browser inviano {"type":"ping"} ogni 25 s.
+// Oltre 65 s di silenzio su un host che usa heartbeat il socket ibernato è zombi (PC spento/sospeso/rete caduta).
+export const HOST_HEARTBEAT_TIMEOUT_MS = 65_000;
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
+
+type HostSocketAttachment = {
+  connectedAt?: number;
+  lastSeen?: number;
+  hasPing?: boolean;
+};
+
 const DOWNLOAD_CONTENT_TYPES: Record<string, string> = {
   "VeroDesk.exe": "application/vnd.microsoft.portable-executable",
   "VeroDesk-Windows-x64.zip": "application/zip",
@@ -203,16 +214,19 @@ export default {
     // API Account & Rubrica Dispositivi (multi-tenant WHERE user_id = ?)
     if (url.pathname === "/api/me" && request.method === "GET") {
       const sess = await getSession(request, env);
-      return Response.json({
-        authenticated: Boolean(sess),
-        user: sess
-          ? { id: sess.uid, email: sess.email, name: sess.name, provider: sess.provider }
-          : null,
-        providers: {
-          google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.SESSION_SECRET),
-          apple: Boolean(env.APPLE_CLIENT_ID && env.SESSION_SECRET),
+      return Response.json(
+        {
+          authenticated: Boolean(sess),
+          user: sess
+            ? { id: sess.uid, email: sess.email, name: sess.name, provider: sess.provider }
+            : null,
+          providers: {
+            google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.SESSION_SECRET),
+            apple: Boolean(env.APPLE_CLIENT_ID && env.SESSION_SECRET),
+          },
         },
-      });
+        { headers: NO_STORE_HEADERS }
+      );
     }
 
     if (url.pathname === "/api/logout" && request.method === "POST") {
@@ -234,7 +248,7 @@ export default {
           status[c] = await isHostOnline(env, c);
         })
       );
-      return Response.json({ status });
+      return Response.json({ status }, { headers: NO_STORE_HEADERS });
     }
 
     if (url.pathname === "/api/ice-servers" && request.method === "GET") {
@@ -318,7 +332,7 @@ export default {
           };
         })
       );
-      return Response.json({ devices: enriched });
+      return Response.json({ devices: enriched }, { headers: NO_STORE_HEADERS });
     }
 
     if (url.pathname === "/api/devices" && request.method === "POST") {
@@ -726,7 +740,7 @@ export class SessionRoom implements DurableObject {
     const url = new URL(request.url);
     if (url.pathname === "/status") {
       return Response.json({
-        online: this.state.getWebSockets("host").length > 0,
+        online: this.getLiveHostSockets().length > 0,
       });
     }
 
@@ -741,7 +755,7 @@ export class SessionRoom implements DurableObject {
       if (!mac) {
         return Response.json({ sent: 0 }, { status: 400 });
       }
-      const hosts = this.state.getWebSockets("host");
+      const hosts = this.getLiveHostSockets();
       for (const h of hosts) {
         this.safeSend(h, {
           type: "wol_send",
@@ -770,9 +784,13 @@ export class SessionRoom implements DurableObject {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.state.acceptWebSocket(server, [role]);
+    if (role === "host") {
+      const now = Date.now();
+      this.writeAttachment(server, { connectedAt: now, lastSeen: now, hasPing: false });
+    }
 
     const otherRole: PeerRole = role === "host" ? "viewer" : "host";
-    const others = this.state.getWebSockets(otherRole);
+    const others = otherRole === "host" ? this.getLiveHostSockets() : this.state.getWebSockets(otherRole);
 
     if (others.length > 0) {
       this.safeSend(server, { type: "peer_ready", peer: otherRole });
@@ -802,16 +820,28 @@ export class SessionRoom implements DurableObject {
       return;
     }
 
+    const tags = this.state.getTags(ws);
+    const senderRole: PeerRole = tags[0] === "host" ? "host" : "viewer";
+    const now = Date.now();
+
+    if (senderRole === "host") {
+      const prev = this.readAttachment(ws);
+      this.writeAttachment(ws, {
+        connectedAt: Number(prev?.connectedAt || now),
+        lastSeen: now,
+        hasPing: Boolean(prev?.hasPing || msg.type === "ping"),
+      });
+    }
+
     if (msg.type === "ping") {
-      this.safeSend(ws, { type: "pong", ts: Date.now() });
+      this.safeSend(ws, { type: "pong", ts: now });
       return;
     }
 
-    const tags = this.state.getTags(ws);
-    const senderRole = tags[0] === "host" ? "host" : "viewer";
     const targetRole: PeerRole = senderRole === "host" ? "viewer" : "host";
+    const peers = targetRole === "host" ? this.getLiveHostSockets(now) : this.state.getWebSockets(targetRole);
 
-    for (const peer of this.state.getWebSockets(targetRole)) {
+    for (const peer of peers) {
       this.safeSend(peer, msg);
     }
   }
@@ -827,6 +857,69 @@ export class SessionRoom implements DurableObject {
     for (const peer of this.state.getWebSockets(targetRole)) {
       this.safeSend(peer, { type: "peer_left", peer: senderRole });
     }
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    try {
+      ws.close(1011, "Errore WebSocket");
+    } catch {
+      // ignore
+    }
+    await this.webSocketClose(ws);
+  }
+
+  private readAttachment(ws: WebSocket): HostSocketAttachment | null {
+    try {
+      const fn = (ws as WebSocket & { deserializeAttachment?: () => unknown }).deserializeAttachment;
+      if (typeof fn !== "function") return null;
+      const raw = fn.call(ws);
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+      return raw as HostSocketAttachment;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeAttachment(ws: WebSocket, att: HostSocketAttachment): void {
+    try {
+      const fn = (ws as WebSocket & { serializeAttachment?: (v: unknown) => void }).serializeAttachment;
+      if (typeof fn === "function") {
+        fn.call(ws, att);
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  private isHostSocketStale(ws: WebSocket, now: number): boolean {
+    const att = this.readAttachment(ws);
+    if (!att || !att.hasPing) return false;
+    const lastSeen = Number(att.lastSeen || 0);
+    return lastSeen > 0 && now - lastSeen > HOST_HEARTBEAT_TIMEOUT_MS;
+  }
+
+  private getLiveHostSockets(now = Date.now()): WebSocket[] {
+    const allHosts = this.state.getWebSockets("host");
+    const live: WebSocket[] = [];
+    let reapedAny = false;
+    for (const ws of allHosts) {
+      if (this.isHostSocketStale(ws, now)) {
+        reapedAny = true;
+        try {
+          ws.close(4008, "Heartbeat host scaduto");
+        } catch {
+          // ignore
+        }
+      } else {
+        live.push(ws);
+      }
+    }
+    if (reapedAny && live.length === 0) {
+      for (const viewer of this.state.getWebSockets("viewer")) {
+        this.safeSend(viewer, { type: "peer_left", peer: "host" });
+      }
+    }
+    return live;
   }
 
   private safeSend(ws: WebSocket, payload: unknown): void {

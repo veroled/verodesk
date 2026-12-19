@@ -1035,3 +1035,167 @@ test("POST /api/devices/:id/wol e PATCH /api/devices/wol-meta: multi-tenant fail
   );
   assert.equal(patchRes.status, 200);
 });
+
+test("SessionRoom rileva host offline su heartbeat ping scaduto, chiude socket zombi (4008) e notifica peer_left", async () => {
+  const { SessionRoom, HOST_HEARTBEAT_TIMEOUT_MS } = workerMod;
+  const socketsByTag = new Map([
+    ["host", []],
+    ["viewer", []],
+  ]);
+  const makeFakeWs = (label) => {
+    const sent = [];
+    const closed = [];
+    let attachment = null;
+    return {
+      label,
+      sent,
+      closed,
+      send(data) {
+        sent.push(JSON.parse(data));
+      },
+      close(code, reason) {
+        closed.push({ code, reason });
+      },
+      serializeAttachment(val) {
+        attachment = val;
+      },
+      deserializeAttachment() {
+        return attachment;
+      },
+    };
+  };
+
+  const hostWs = makeFakeWs("host");
+  const viewerWs = makeFakeWs("viewer");
+  socketsByTag.get("host").push(hostWs);
+  socketsByTag.get("viewer").push(viewerWs);
+
+  const mockState = {
+    getWebSockets(tag) {
+      return [...(socketsByTag.get(tag) || [])];
+    },
+    acceptWebSocket(ws, tags) {
+      socketsByTag.get(tags[0]).push(ws);
+    },
+    getTags(ws) {
+      return ws === hostWs ? ["host"] : ["viewer"];
+    },
+  };
+
+  const room = new SessionRoom(mockState);
+
+  // 1) Host invia ping -> risponde pong e salva lastSeen/hasPing
+  await room.webSocketMessage(hostWs, JSON.stringify({ type: "ping" }));
+  assert.equal(hostWs.sent.at(-1)?.type, "pong");
+  const att = hostWs.deserializeAttachment();
+  assert.equal(att?.hasPing, true);
+  assert.ok(att?.lastSeen > 0);
+
+  // 2) Finche' il ping e' fresco -> /status risponde online: true
+  const resFresh = await room.fetch(new Request("https://room.internal/status"));
+  assert.deepEqual(await resFresh.json(), { online: true });
+  assert.equal(hostWs.closed.length, 0);
+
+  // 3) Simuliamo un host zombi (ultimo ping oltre HOST_HEARTBEAT_TIMEOUT_MS)
+  hostWs.serializeAttachment({
+    connectedAt: Date.now() - HOST_HEARTBEAT_TIMEOUT_MS - 10_000,
+    lastSeen: Date.now() - HOST_HEARTBEAT_TIMEOUT_MS - 1_000,
+    hasPing: true,
+  });
+
+  const resStale = await room.fetch(new Request("https://room.internal/status"));
+  assert.deepEqual(await resStale.json(), { online: false });
+  assert.equal(hostWs.closed.length, 1);
+  assert.equal(hostWs.closed[0].code, 4008);
+  assert.equal(
+    viewerWs.sent.some((m) => m.type === "peer_left" && m.peer === "host"),
+    true,
+    "Deve notificare peer_left al viewer quando l'host zombi viene chiuso"
+  );
+});
+
+test("SessionRoom mantiene retrocompatibilita per host senza ping e gestisce webSocketError", async () => {
+  const { SessionRoom, HOST_HEARTBEAT_TIMEOUT_MS } = workerMod;
+  const socketsByTag = new Map([
+    ["host", []],
+    ["viewer", []],
+  ]);
+  const makeFakeWs = (label) => {
+    const sent = [];
+    const closed = [];
+    let attachment = null;
+    return {
+      label,
+      sent,
+      closed,
+      send(data) {
+        sent.push(JSON.parse(data));
+      },
+      close(code, reason) {
+        closed.push({ code, reason });
+      },
+      serializeAttachment(val) {
+        attachment = val;
+      },
+      deserializeAttachment() {
+        return attachment;
+      },
+    };
+  };
+
+  const legacyHostWs = makeFakeWs("legacy-host");
+  const viewerWs = makeFakeWs("viewer");
+  legacyHostWs.serializeAttachment({
+    connectedAt: Date.now() - HOST_HEARTBEAT_TIMEOUT_MS - 60_000,
+    lastSeen: Date.now() - HOST_HEARTBEAT_TIMEOUT_MS - 60_000,
+    hasPing: false,
+  });
+  socketsByTag.get("host").push(legacyHostWs);
+  socketsByTag.get("viewer").push(viewerWs);
+
+  const mockState = {
+    getWebSockets(tag) {
+      return [...(socketsByTag.get(tag) || [])];
+    },
+    acceptWebSocket(ws, tags) {
+      socketsByTag.get(tags[0]).push(ws);
+    },
+    getTags(ws) {
+      return ws === legacyHostWs ? ["host"] : ["viewer"];
+    },
+  };
+
+  const room = new SessionRoom(mockState);
+  // Host senza ping (es. BroadcastExtension iOS 1.1.0) non viene buttato fuori
+  const res = await room.fetch(new Request("https://room.internal/status"));
+  assert.deepEqual(await res.json(), { online: true });
+  assert.equal(legacyHostWs.closed.length, 0);
+
+  // Su webSocketError chiude e notifica peer_left al viewer
+  await room.webSocketError(legacyHostWs);
+  assert.equal(legacyHostWs.closed.length, 1);
+  assert.equal(
+    viewerWs.sent.some((m) => m.type === "peer_left" && m.peer === "host"),
+    true
+  );
+});
+
+test("/api/online, /api/devices e /api/me restituiscono Cache-Control: no-store", async () => {
+  const env = createMockEnv(new Set(["651505783"]));
+  const cookie = await makeAuthCookie(env, { uid: "u_cache", email: "c@veroled.it", name: "Test", provider: "google" });
+
+  const rOnline = await worker.fetch(new Request("https://desk.verotek.io/api/online?codes=651505783"), env);
+  assert.equal(rOnline.headers.get("Cache-Control"), "no-store");
+
+  const rDevices = await worker.fetch(
+    new Request("https://desk.verotek.io/api/devices", { headers: { Cookie: cookie } }),
+    env
+  );
+  assert.equal(rDevices.headers.get("Cache-Control"), "no-store");
+
+  const rMe = await worker.fetch(
+    new Request("https://desk.verotek.io/api/me", { headers: { Cookie: cookie } }),
+    env
+  );
+  assert.equal(rMe.headers.get("Cache-Control"), "no-store");
+});
