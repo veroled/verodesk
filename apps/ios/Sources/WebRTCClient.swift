@@ -107,7 +107,7 @@ final class WebRTCClient: NSObject {
         self.overlaySubtitle = "Ricerca dispositivo \(VeroCodeFormatter.format(normalized))..."
 
         guard let url = URL(string: "\(signalingURL)?code=\(normalized)&role=viewer") else {
-            failAndClose("URL di signaling non valido.")
+            failAndClose("URL di signaling non valido.", codice: "signaling-interrotto")
             return
         }
 
@@ -384,7 +384,7 @@ final class WebRTCClient: NSObject {
                 await handleSignalingText(text)
             } catch {
                 if !Task.isCancelled && isConnected {
-                    failAndClose("Connessione al server di signaling interrotta.")
+                    failAndClose("Connessione al server di signaling interrotta.", codice: "signaling-interrotto", errore: error)
                 }
                 break
             }
@@ -399,7 +399,7 @@ final class WebRTCClient: NSObject {
 
         switch type {
         case "host_offline":
-            failAndClose("Nessun PC online con questo ID VeroDesk.")
+            failAndClose("Nessun PC online con questo ID VeroDesk.", codice: "host-non-online", livello: .avviso)
 
         case "peer_ready", "peer_joined":
             let viewerId = KeychainStore.loadOrCreateViewerID()
@@ -452,7 +452,7 @@ final class WebRTCClient: NSObject {
                         try? await pc.add(cand)
                     }
                 } catch {
-                    failAndClose("Errore SDP risposta host: \(error.localizedDescription)")
+                    failAndClose("Errore SDP risposta host: \(error.localizedDescription)", codice: "negoziazione-fallita", errore: error)
                 }
             }
 
@@ -474,7 +474,7 @@ final class WebRTCClient: NSObject {
             if sessionStartDate != nil {
                 disconnect(emitSummary: true)
             } else {
-                failAndClose((json["reason"] as? String) ?? "L'host ha chiuso la sessione.")
+                failAndClose((json["reason"] as? String) ?? "L'host ha chiuso la sessione.", codice: "chiuso-dall-host", livello: .avviso)
             }
 
         default:
@@ -497,7 +497,10 @@ final class WebRTCClient: NSObject {
             guard let http = resp as? HTTPURLResponse, http.statusCode == 200,
                   let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let arr = obj["iceServers"] as? [[String: Any]]
-            else { return fallback }
+            else {
+                Diagnostica.segnala(.avviso, "server-ice-non-disponibili")
+                return fallback
+            }
 
             var parsed: [RTCIceServer] = []
             for item in arr {
@@ -515,6 +518,7 @@ final class WebRTCClient: NSObject {
             }
             return parsed.isEmpty ? fallback : parsed
         } catch {
+            Diagnostica.segnala(.avviso, "server-ice-non-disponibili", ["codice_errore": .testo(Diagnostica.codiceErrore(error))])
             return fallback
         }
     }
@@ -529,7 +533,7 @@ final class WebRTCClient: NSObject {
 
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = Self.factory.peerConnection(with: config, constraints: constraints, delegate: self) else {
-            failAndClose("Impossibile inizializzare il motore WebRTC.")
+            failAndClose("Impossibile inizializzare il motore WebRTC.", codice: "motore-non-avviato")
             return
         }
         self.peerConnection = pc
@@ -558,7 +562,7 @@ final class WebRTCClient: NSObject {
             try await pc.setLocalDescription(offer)
             sendWS(["type": "offer", "sdp": offer.sdp])
         } catch {
-            failAndClose("Negoziazione WebRTC fallita: \(error.localizedDescription)")
+            failAndClose("Negoziazione WebRTC fallita: \(error.localizedDescription)", codice: "negoziazione-fallita", errore: error)
             return
         }
 
@@ -610,10 +614,17 @@ final class WebRTCClient: NSObject {
             self.overlayTitle = "Attesa fotogramma dall'host"
             self.overlaySubtitle = "L'encoder hardware dell'host sta impiegando più tempo del previsto."
             self.showStallRetry = true
+            Diagnostica.segnala(.errore, "video-non-arrivato", ["fase": .testo("\(self.currentStep)")])
         }
     }
 
-    private func failAndClose(_ reason: String) {
+    /// Con `codice` la chiusura va anche al registro errori: mai `reason`, che può arrivare dall'host.
+    private func failAndClose(_ reason: String, codice: String? = nil, livello: Diagnostica.Livello = .errore, errore: Error? = nil) {
+        if let codice {
+            var d: [String: Diagnostica.Valore] = ["fase": .testo("\(currentStep)")]
+            if let errore { d["codice_errore"] = .testo(Diagnostica.codiceErrore(errore)) }
+            Diagnostica.segnala(livello, codice, d)
+        }
         errorMessage = reason
         disconnect(emitSummary: false)
         onConnectionError?(reason)
@@ -692,9 +703,10 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
                     let st = self.peerConnection?.iceConnectionState
                     if st == .disconnected || st == .failed || st == .closed {
                         if self.sessionStartDate != nil {
+                            Diagnostica.segnala(.errore, "collegamento-caduto")
                             self.disconnect(emitSummary: true)
                         } else {
-                            self.failAndClose("Connessione P2P interrotta.")
+                            self.failAndClose("Connessione P2P interrotta.", codice: "p2p-non-riuscito")
                         }
                     }
                 }
@@ -703,9 +715,10 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
                 self.disconnectGraceTask = nil
                 if self.isConnected {
                     if self.sessionStartDate != nil {
+                        Diagnostica.segnala(.errore, "collegamento-caduto")
                         self.disconnect(emitSummary: true)
                     } else {
-                        self.failAndClose("Connessione P2P non riuscita (NAT/Firewall).")
+                        self.failAndClose("Connessione P2P non riuscita (NAT/Firewall).", codice: "p2p-non-riuscito")
                     }
                 }
             default:

@@ -17,6 +17,7 @@ struct HomeView: View {
     @State private var showWhatsNewSheet = false
 
     private var l10n: L10n { L10n(lang: store.language) }
+    @AppStorage(Diagnostica.chiaveConsenso) private var inviaErrori = false
 
     private let bg = Color(.systemBackground)
     private let surface = Color(.secondarySystemBackground)
@@ -85,6 +86,7 @@ struct HomeView: View {
                         sponsorCard
                     }
 
+                    diagnosticsRow
                     footerLinks
                 }
                 .padding(.horizontal, 18)
@@ -598,6 +600,28 @@ struct HomeView: View {
                         .background(Color.white, in: Capsule())
                 }
             }
+        }
+        .padding(18)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(surface)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(border, lineWidth: 1)
+                )
+        )
+    }
+
+    private var diagnosticsRow: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(l10n.t("diag_toggle"), isOn: $inviaErrori)
+                .font(.subheadline)
+                .onChange(of: inviaErrori) { _, attivo in
+                    Task { await Diagnostica.condivisa.consensoCambiato(attivo: attivo) }
+                }
+            Text(l10n.t("diag_note"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(18)
         .background(

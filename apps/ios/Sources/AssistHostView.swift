@@ -237,6 +237,9 @@ struct AssistHostView: View {
 
     private func refreshBroadcastState() {
         let st = AssistSharedConfig.loadState()
+        if st.state == .error && broadcastState != .error {
+            Diagnostica.segnala(.errore, "condivisione-schermo-interrotta")
+        }
         broadcastState = st.state
         broadcastDetail = st.detail
     }

@@ -48,6 +48,7 @@ struct RootContentView: View {
             .presentationDragIndicator(.visible)
         }
         .task {
+            AscoltoArresti.condiviso.avvia()
             await store.bootstrap()
         }
     }

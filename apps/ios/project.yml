@@ -10,8 +10,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "1.1.1"
-    CURRENT_PROJECT_VERSION: "12"
+    MARKETING_VERSION: "1.1.2"
+    CURRENT_PROJECT_VERSION: "13"
     DEAD_CODE_STRIPPING: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 
@@ -99,3 +99,29 @@ targets:
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: UYC7L39862
         APPLICATION_EXTENSION_API_ONLY: YES
+
+  VeroDeskTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests
+    dependencies:
+      - target: VeroDesk
+    settings:
+      base:
+        PRODUCT_NAME: "VeroDeskTests"
+        PRODUCT_BUNDLE_IDENTIFIER: io.verotek.desk.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  VeroDesk:
+    build:
+      targets:
+        VeroDesk: all
+    test:
+      targets:
+        - VeroDeskTests
+    run:
+      config: Debug
+    archive:
+      config: Release

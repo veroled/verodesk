@@ -1,5 +1,10 @@
 # VeroDesk — Note di aggiornamento (Changelog)
 
+## App iOS v1.1.2 (build 13, preparata, non pubblicata) — 19/12/2026
+
+- **Registro errori `log.verotek.io`:** interruttore «Invia errori tecnici a VEROTEK» nella schermata iniziale, spento di partenza, in italiano, inglese, cinese e arabo. Solo codici: `signaling-interrotto`, `host-non-online`, `chiuso-dall-host`, `negoziazione-fallita`, `motore-non-avviato`, `p2p-non-riuscito`, `collegamento-caduto`, `video-non-arrivato`, `server-ice-non-disponibili`, `servizio-irraggiungibile`, `accesso-fallito`, `condivisione-schermo-interrotta`, `arresto`, `blocco`. Mai ID del PC, PIN, testo dell'errore o immagini.
+- Privacy manifest e informativa `desk.verotek.io/privacy/` aggiornati (l'informativa va pubblicata prima dell'app). Primi test dell'app in `apps/ios/Tests`.
+
 ## Viewer web · Host v0.5.1 (preparato, non pubblicato) — 19/12/2026
 
 - **Video assente all'avvio:** il viewer lascia all'host il tempo di avviare la cattura invece di farla ripartire a 3,5 e 7 secondi; l'host 0.5.1 ignora i riavvii mentre la cattura sta partendo e conserva il punto raggiunto nella catena degli encoder.

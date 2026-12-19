@@ -197,6 +197,18 @@ struct L10n: Sendable {
             .zh: "连接电脑",
             .ar: "الاتصال بالكمبيوتر",
         ],
+        "diag_toggle": [
+            .it: "Invia errori tecnici a VEROTEK",
+            .en: "Send technical errors to VEROTEK",
+            .zh: "向 VEROTEK 发送技术错误",
+            .ar: "إرسال الأخطاء التقنية إلى VEROTEK",
+        ],
+        "diag_note": [
+            .it: "Spento finché non lo attivi. Invia solo codice dell'errore, versione dell'app e di iOS, ora e un identificativo casuale. Mai ID del PC, PIN, testo o immagini. Gli eventi restano nell'Unione Europea e si cancellano dopo 30 giorni.",
+            .en: "Off until you turn it on. Sends only the error code, app and iOS version, time and a random identifier. Never the PC ID, PIN, text or images. Events stay in the European Union and are deleted after 30 days.",
+            .zh: "默认关闭，由您开启。仅发送错误代码、应用和 iOS 版本、时间以及随机标识符。绝不发送电脑 ID、PIN、文字或图像。数据保存在欧盟，30 天后删除。",
+            .ar: "متوقف حتى تقوم بتفعيله. يرسل فقط رمز الخطأ وإصدار التطبيق وiOS والوقت ومعرّفًا عشوائيًا. لا يرسل أبدًا معرّف الكمبيوتر أو رمز PIN أو النصوص أو الصور. تبقى البيانات في الاتحاد الأوروبي وتُحذف بعد 30 يومًا.",
+        ],
         "privacy": [
             .it: "Privacy",
             .en: "Privacy",

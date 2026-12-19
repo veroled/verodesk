@@ -88,6 +88,7 @@ final class AppStore {
         case .failure(let err):
             let nsErr = err as NSError
             if nsErr.code == ASAuthorizationError.canceled.rawValue { return }
+            Diagnostica.segnala(.errore, "accesso-fallito", ["fase": .testo("apple"), "codice_errore": .testo(Diagnostica.codiceErrore(err))])
             showBanner("Accesso con Apple non riuscito: \(err.localizedDescription)", isError: true)
 
         case .success(let auth):
@@ -137,6 +138,7 @@ final class AppStore {
                         nsErr.code == ASWebAuthenticationSessionError.canceledLogin.rawValue {
                         return
                     }
+                    Diagnostica.segnala(.errore, "accesso-fallito", ["fase": .testo("google"), "codice_errore": .testo(Diagnostica.codiceErrore(error))])
                     self.showBanner("Accesso con Google non riuscito: \(error.localizedDescription)", isError: true)
                     return
                 }

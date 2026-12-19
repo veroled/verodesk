@@ -11,6 +11,7 @@
 		0F68C28DE22210BDC65C90C2 /* WebRTCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5646835F68D62DFF2A0E63A5 /* WebRTCClient.swift */; };
 		2D2673819F25080702E11EA8 /* AssistSharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370D5139D3C6F6B906156435 /* AssistSharedConfig.swift */; };
 		34EF2C1414B3093EEB1C4D36 /* LocalWoL.swift in Sources */ = {isa = PBXBuildFile; fileRef = E936D0157D8756C13FF4EFAD /* LocalWoL.swift */; };
+		3698F8544C99C6A4B96D015C /* DiagnosticaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76FEA85692489498B35D143D /* DiagnosticaTests.swift */; };
 		439ED5FBD5768242C2D546ED /* L10n.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1EDECD4675DC840E2506638 /* L10n.swift */; };
 		444591467AD0CDDD63F4853F /* AssistHostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D766DF46958F350F55C9010 /* AssistHostView.swift */; };
 		450E6C4D8AE5C0488C30D3DB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9C623DAC8CD33B6A36CED70A /* PrivacyInfo.xcprivacy */; };
@@ -26,15 +27,27 @@
 		99C754CF75447D05B8CDA190 /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00601616B3A0CD16478A553E /* SampleHandler.swift */; };
 		C336C1D1151498C6B30F066F /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 685E519CED5642F109013AEF /* WebRTC */; };
 		CDB8E9ED1D14F883473EB09C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DD54013A397407431DFC1434 /* Assets.xcassets */; };
+		D6719864C9D58B19A9C24934 /* Diagnostica.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07CBD239CE9679E6B6F84788 /* Diagnostica.swift */; };
 		DB699031190826885A30EA28 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACDBC6D1BF2369FAEC72BA63 /* AppStore.swift */; };
 		FA1E3CA5C3788A61516549C2 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25A6CC1EA741AE8FBAC5B47C /* KeychainStore.swift */; };
 		FA90149C14F2A40A2E2154C8 /* HealthSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEDD0D10D32E354CD4DDE2B9 /* HealthSheetView.swift */; };
 		FC8D9FBCAC6DCB87AE9A3A05 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAFE47F7EB47078BB9D71AD2 /* HomeView.swift */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		D799AD6C61872359366108EA /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E178962D71CF9459E3F6F088 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B7C7C6CDC506C2EAFA3EEBC9;
+			remoteInfo = VeroDesk;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileReference section */
 		00601616B3A0CD16478A553E /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
 		03954EBB55CFA2A9FF075828 /* ReplayKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ReplayKit.framework; path = System/Library/Frameworks/ReplayKit.framework; sourceTree = SDKROOT; };
+		07CBD239CE9679E6B6F84788 /* Diagnostica.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostica.swift; sourceTree = "<group>"; };
 		25A6CC1EA741AE8FBAC5B47C /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		2D766DF46958F350F55C9010 /* AssistHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistHostView.swift; sourceTree = "<group>"; };
 		34E0DB469C7A227D7CC27797 /* VeroDesk.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = VeroDesk.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -45,10 +58,12 @@
 		5646835F68D62DFF2A0E63A5 /* WebRTCClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebRTCClient.swift; sourceTree = "<group>"; };
 		66B157FE3AFE820A5F628AB9 /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
 		6C0C02B0B87FA6CD43E919C5 /* VeroDeskAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeroDeskAPI.swift; sourceTree = "<group>"; };
+		76FEA85692489498B35D143D /* DiagnosticaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiagnosticaTests.swift; sourceTree = "<group>"; };
 		7C3366F3109B6B978418B335 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		83A7341EE0C2B8FFDBC6FD90 /* RemoteVideoView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteVideoView.swift; sourceTree = "<group>"; };
 		9C623DAC8CD33B6A36CED70A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		ACDBC6D1BF2369FAEC72BA63 /* AppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppStore.swift; sourceTree = "<group>"; };
+		CD6262A49A07E6280757C534 /* VeroDeskTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = VeroDeskTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		CEDD0D10D32E354CD4DDE2B9 /* HealthSheetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthSheetView.swift; sourceTree = "<group>"; };
 		DD54013A397407431DFC1434 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		E1EDECD4675DC840E2506638 /* L10n.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = L10n.swift; sourceTree = "<group>"; };
@@ -83,8 +98,17 @@
 			children = (
 				34E0DB469C7A227D7CC27797 /* VeroDesk.app */,
 				52F3139E6B2FA1E8967D287E /* VeroDeskBroadcast.appex */,
+				CD6262A49A07E6280757C534 /* VeroDeskTests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		0BE20661A157AE4594B07E2F /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				76FEA85692489498B35D143D /* DiagnosticaTests.swift */,
+			);
+			path = Tests;
 			sourceTree = "<group>";
 		};
 		279FE8697C231C768FE80376 /* BroadcastExtension */ = {
@@ -101,6 +125,7 @@
 			children = (
 				279FE8697C231C768FE80376 /* BroadcastExtension */,
 				8A77FB7D562661440CBAD1C2 /* Sources */,
+				0BE20661A157AE4594B07E2F /* Tests */,
 				7C2BABA03B1553A94EEAFC58 /* Frameworks */,
 				06826A042720426CA7BE7159 /* Products */,
 			);
@@ -121,6 +146,7 @@
 				DD54013A397407431DFC1434 /* Assets.xcassets */,
 				2D766DF46958F350F55C9010 /* AssistHostView.swift */,
 				370D5139D3C6F6B906156435 /* AssistSharedConfig.swift */,
+				07CBD239CE9679E6B6F84788 /* Diagnostica.swift */,
 				CEDD0D10D32E354CD4DDE2B9 /* HealthSheetView.swift */,
 				EAFE47F7EB47078BB9D71AD2 /* HomeView.swift */,
 				25A6CC1EA741AE8FBAC5B47C /* KeychainStore.swift */,
@@ -141,6 +167,24 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		2A5AF30F8F866668FD9D70DE /* VeroDeskTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 055FEF1BCFC4D7CCC5A1DDB9 /* Build configuration list for PBXNativeTarget "VeroDeskTests" */;
+			buildPhases = (
+				9FF766A4FC9B2178B709F8E2 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				D4DBFD5EE0C27B6189C1D385 /* PBXTargetDependency */,
+			);
+			name = VeroDeskTests;
+			packageProductDependencies = (
+			);
+			productName = VeroDeskTests;
+			productReference = CD6262A49A07E6280757C534 /* VeroDeskTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		B7C7C6CDC506C2EAFA3EEBC9 /* VeroDesk */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = F0D202C8730C83268B8A61A7 /* Build configuration list for PBXNativeTarget "VeroDesk" */;
@@ -219,6 +263,7 @@
 			targets = (
 				B7C7C6CDC506C2EAFA3EEBC9 /* VeroDesk */,
 				D6B140F2DF2F49CBBD2C4342 /* VeroDeskBroadcast */,
+				2A5AF30F8F866668FD9D70DE /* VeroDeskTests */,
 			);
 		};
 /* End PBXProject section */
@@ -244,6 +289,14 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		9FF766A4FC9B2178B709F8E2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3698F8544C99C6A4B96D015C /* DiagnosticaTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		E46F104FBF0B14F2F9792F8E /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -251,6 +304,7 @@
 				DB699031190826885A30EA28 /* AppStore.swift in Sources */,
 				444591467AD0CDDD63F4853F /* AssistHostView.swift in Sources */,
 				799C799E4173EBFCD0B06E92 /* AssistSharedConfig.swift in Sources */,
+				D6719864C9D58B19A9C24934 /* Diagnostica.swift in Sources */,
 				FA90149C14F2A40A2E2154C8 /* HealthSheetView.swift in Sources */,
 				FC8D9FBCAC6DCB87AE9A3A05 /* HomeView.swift in Sources */,
 				FA1E3CA5C3788A61516549C2 /* KeychainStore.swift in Sources */,
@@ -276,6 +330,14 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		D4DBFD5EE0C27B6189C1D385 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B7C7C6CDC506C2EAFA3EEBC9 /* VeroDesk */;
+			targetProxy = D799AD6C61872359366108EA /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		30C7F208D88B0F8298D08E05 /* Release */ = {
@@ -334,7 +396,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -355,7 +417,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -422,7 +484,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEAD_CODE_STRIPPING = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -437,7 +499,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -445,6 +507,24 @@
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		7BD180B1D46FE7898B753F24 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.verotek.desk.tests;
+				PRODUCT_NAME = VeroDeskTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VeroDesk.app/VeroDesk";
 			};
 			name = Release;
 		};
@@ -468,6 +548,24 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
+		};
+		AC8F860A655CA06835DF3B28 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = io.verotek.desk.tests;
+				PRODUCT_NAME = VeroDeskTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VeroDesk.app/VeroDesk";
+			};
+			name = Debug;
 		};
 		DE80AB4D2832859A1FA6568F /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -494,6 +592,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		055FEF1BCFC4D7CCC5A1DDB9 /* Build configuration list for PBXNativeTarget "VeroDeskTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AC8F860A655CA06835DF3B28 /* Debug */,
+				7BD180B1D46FE7898B753F24 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		C2B7644419389C075772D906 /* Build configuration list for PBXNativeTarget "VeroDeskBroadcast" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

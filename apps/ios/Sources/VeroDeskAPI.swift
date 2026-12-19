@@ -38,6 +38,18 @@ actor VeroDeskAPI {
         return req
     }
 
+    /// Ogni richiesta del servizio passa di qui: rete caduta e risposte 5xx vanno al registro errori, senza percorso.
+    private func dati(per req: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            let (data, resp) = try await session.data(for: req)
+            if let http = resp as? HTTPURLResponse { Diagnostica.segnalaHTTP(http.statusCode) }
+            return (data, resp)
+        } catch {
+            Diagnostica.segnalaRete(error)
+            throw error
+        }
+    }
+
     struct MeResponse: Decodable {
         let authenticated: Bool
         let user: VeroUser?
@@ -45,7 +57,7 @@ actor VeroDeskAPI {
 
     func fetchMe(token: String) async throws -> VeroUser? {
         let req = authorizedRequest(path: "api/me", token: token)
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await dati(per: req)
         guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
             throw VeroAPIError.invalidResponse
         }
@@ -67,7 +79,7 @@ actor VeroDeskAPI {
             payload["fullName"] = fullName
         }
         req.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await dati(per: req)
         guard let http = resp as? HTTPURLResponse else { throw VeroAPIError.invalidResponse }
         if http.statusCode != 200 {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
@@ -81,7 +93,7 @@ actor VeroDeskAPI {
         var req = authorizedRequest(path: "api/auth/ios-exchange", method: "POST", token: nil)
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = try JSONSerialization.data(withJSONObject: ["ticket": ticket])
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await dati(per: req)
         guard let http = resp as? HTTPURLResponse else { throw VeroAPIError.invalidResponse }
         if http.statusCode != 200 {
             let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
@@ -93,7 +105,7 @@ actor VeroDeskAPI {
 
     func deleteAccount(token: String) async throws {
         let req = authorizedRequest(path: "api/account", method: "DELETE", token: token)
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await dati(per: req)
         guard let http = resp as? HTTPURLResponse else { throw VeroAPIError.invalidResponse }
         if http.statusCode == 401 { throw VeroAPIError.unauthorized }
         if http.statusCode >= 400 {
@@ -108,7 +120,7 @@ actor VeroDeskAPI {
 
     func fetchDevices(token: String) async throws -> [VeroDevice] {
         let req = authorizedRequest(path: "api/devices", token: token)
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await dati(per: req)
         guard let http = resp as? HTTPURLResponse else { throw VeroAPIError.invalidResponse }
         if http.statusCode == 401 { throw VeroAPIError.unauthorized }
         guard http.statusCode == 200 else { throw VeroAPIError.invalidResponse }
@@ -131,7 +143,7 @@ actor VeroDeskAPI {
             body["mac"] = cleanMac
         }
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await dati(per: req)
         guard let http = resp as? HTTPURLResponse else { throw VeroAPIError.invalidResponse }
         if http.statusCode == 401 { throw VeroAPIError.unauthorized }
         if http.statusCode >= 400 {
@@ -150,7 +162,7 @@ actor VeroDeskAPI {
 
     func wakeDevice(token: String, id: String) async throws -> WakeDeviceResponse {
         let req = authorizedRequest(path: "api/devices/\(id)/wol", method: "POST", token: token)
-        let (data, resp) = try await session.data(for: req)
+        let (data, resp) = try await dati(per: req)
         guard let http = resp as? HTTPURLResponse else { throw VeroAPIError.invalidResponse }
         if http.statusCode == 401 { throw VeroAPIError.unauthorized }
         let decoded = try? JSONDecoder().decode(WakeDeviceResponse.self, from: data)
@@ -162,7 +174,7 @@ actor VeroDeskAPI {
 
     func deleteDevice(token: String, id: String) async throws {
         let req = authorizedRequest(path: "api/devices/\(id)", method: "DELETE", token: token)
-        let (_, resp) = try await session.data(for: req)
+        let (_, resp) = try await dati(per: req)
         guard let http = resp as? HTTPURLResponse, http.statusCode < 400 else {
             throw VeroAPIError.invalidResponse
         }
@@ -179,7 +191,7 @@ actor VeroDeskAPI {
         comps?.queryItems = [URLQueryItem(name: "codes", value: clean.joined(separator: ","))]
         guard let url = comps?.url else { return [:] }
         do {
-            let (data, resp) = try await session.data(from: url)
+            let (data, resp) = try await dati(per: URLRequest(url: url))
             guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else { return [:] }
             let decoded = try JSONDecoder().decode(OnlineResponse.self, from: data)
             return decoded.status
