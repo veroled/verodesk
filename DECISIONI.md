@@ -27,3 +27,9 @@
 - **Logo ufficiale `VERODESK`:** `apps/web-viewer/assets/verodesk-logo-white.svg` (`viewBox="0 0 970 133.42"`) replica esattamente i glifi certificati `V, E, R, O, D, E, K` di `VEROLED`/`VEROTEK`/`VEROCRM` e adotta spessore tratto `6.55` sulla `S` (nota: la `S` è attualmente una curva `stroke="#ffffff"` aperta; nella variante nera o nel lock centrale `veroled-agenti/brand/verodesk/` va aggiornato anche `stroke` o espansa in contorno chiuso `fill`).
 - **Telemetria unica D1:** sede confermata in `apps/telemetry/` (`telemetry.veroled.com`, D1 `295f3256-19ea-4944-9dc2-fcf8ab1f9b1a`), client `t.js < 1 KB`, zero cookie/localStorage/IP. Dettagli completi in `docs/verifica-architetturale.md`.
 
+## 5. Registro eventi dei programmi — `log.verotek.io` (19/12/2026)
+- Richiesta del titolare: ogni programma segnala i propri errori a verotek.io. Un solo raccoglitore (`apps/log/`), un solo formato, pagina di consultazione protetta.
+- Separato dalla telemetria di utilizzo (`apps/telemetry/`): qui arrivano errori, là contatori.
+- ⛔ Mai codici PC, PIN, nomi, varchi, indirizzi, token, testo digitato o immagini. Il server accetta solo le chiavi di dettaglio elencate in `apps/log/src/schema.js`.
+- Nei programmi installati dai clienti l'invio è spento e parte solo su consenso (verdetto del Sovrano, 19/12/2026).
+- Un programma nuovo si aggiunge all'elenco `app` dello schema, poi usa lo stesso `POST /v1/eventi`.

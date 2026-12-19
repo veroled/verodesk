@@ -184,6 +184,13 @@ func CheckScreenCapturePermission() bool {
 }
 
 // IsTextInputFocused restituisce true se su macOS il controllo focalizzato e' un campo di testo modificabile.
+func BloccoInput() string {
+	if !CheckAccessibilityPermission(false) {
+		return "accessibilita-macos"
+	}
+	return ""
+}
+
 func IsTextInputFocused() bool {
 	return C.vdIsTextInputFocused() != 0
 }

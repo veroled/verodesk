@@ -406,13 +406,17 @@ function clearStallTimer() {
   }
 }
 
+let versioneHost = "";
 function armStallTimer(label) {
   clearStallTimer();
   if (overlayRetryRow) overlayRetryRow.classList.add("hidden");
 
   // Auto-recovery 1 (t+3.5s): riavvia l'encoder sull'host automaticamente (funziona anche su host gia installati)
+  // Gli host recenti cambiano da soli metodo di cattura: riavviarli mentre non arriva ancora nulla
+  // li farebbe ripartire dal primo metodo, senza mai provare quelli di riserva.
+  const hostSiRiprendeDaSolo = () => remoteHostHasNewProtocol && lastPacketsReceived === 0;
   autoKickTimer = setTimeout(() => {
-    if (!waitingForVideoFrame || viewOnlySession) return;
+    if (!waitingForVideoFrame || viewOnlySession || hostSiRiprendeDaSolo()) return;
     if (dc && dc.readyState === "open") {
       setIgnitionStatus("Riavvio flusso video sull'host…");
       sendControl({ type: "quality", preset: qualitySelect?.value || "balanced" });
@@ -421,16 +425,24 @@ function armStallTimer(label) {
 
   // Auto-recovery 2 (t+7s): prova profilo leggero 30 fps / 3M per sbloccare GPU/encoder
   autoFallbackTimer = setTimeout(() => {
-    if (!waitingForVideoFrame || viewOnlySession) return;
+    if (!waitingForVideoFrame || viewOnlySession || hostSiRiprendeDaSolo()) return;
     if (dc && dc.readyState === "open") {
       setIgnitionStatus("Passaggio a profilo leggero 30 fps…");
       sendControl({ type: "quality", preset: "light" });
     }
   }, 7000);
 
-  // Diagnosi onesta + pulsanti (t+11s)
+  // Diagnosi onesta + pulsanti: 11 s, oppure 22 s se l'host sta provando i metodi di riserva
   stallTimer = setTimeout(() => {
     if (!waitingForVideoFrame) return;
+    segnalaErrore("errore", "video-assente", lastCaptureDetail, {
+      pacchetti: lastPacketsReceived,
+      fotogrammi: lastDecodedFrames,
+      stato: pc?.connectionState || "",
+      stato_ice: pc?.iceConnectionState || "",
+      os_remoto: remoteOS || "",
+      versione_remota: versioneHost,
+    });
     if (label) {
       setIgnitionStatus(label);
     } else if (lastCaptureDetail) {
@@ -451,7 +463,7 @@ function armStallTimer(label) {
       setIgnitionStatus("Flusso ricevuto, in attesa di keyframe H.264 dall'host. Premi Riprova.");
     }
     if (overlayRetryRow) overlayRetryRow.classList.remove("hidden");
-  }, 11000);
+  }, remoteHostHasNewProtocol && !viewOnlySession ? 22000 : 11000);
 }
 
 function revealRemoteVideo() {
@@ -480,6 +492,35 @@ function beginWaitingForFrame(statusText) {
     });
   }
 }
+
+// Registro errori tecnici (log.verotek.io): identificativo valido solo per questa pagina, nessun ID, PIN o contenuto.
+const diagSessione = crypto.randomUUID();
+let diagInviati = 0;
+function segnalaErrore(livello, codice, messaggio = "", dettagli = {}) {
+  if (!/^https:$/.test(location.protocol) || diagInviati >= 40) return;
+  diagInviati += 1;
+  try {
+    fetch("https://log.verotek.io/v1/eventi", {
+      method: "POST",
+      keepalive: true,
+      credentials: "omit",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        app: "verodesk-web",
+        versione: "20261219a",
+        piattaforma: `${/Firefox/.test(navigator.userAgent) ? "Firefox" : /Edg\//.test(navigator.userAgent) ? "Edge" : /Chrome/.test(navigator.userAgent) ? "Chrome" : "Safari"}`,
+        sessione: diagSessione,
+        eventi: [{ id: crypto.randomUUID(), ts: Date.now(), livello, codice, messaggio: String(messaggio).slice(0, 300), dettagli }],
+      }),
+    }).catch(() => {});
+  } catch {
+    // la diagnostica non deve mai disturbare la sessione
+  }
+}
+window.addEventListener("error", (e) => {
+  if (e.message) segnalaErrore("errore", "errore-pagina", e.message, { file: String(e.filename || "").split("/").pop().split("?")[0], riga: e.lineno || 0, colonna: e.colno || 0 });
+});
+window.addEventListener("unhandledrejection", (e) => segnalaErrore("errore", "promessa-rifiutata", e.reason?.message || e.reason || ""));
 
 function trackVero(event, meta = {}) {
   try {
@@ -979,6 +1020,15 @@ async function startPeerConnection() {
         renderEventsReport(msg);
       } else if (msg.type === "action_result") {
         handleActionResult(msg);
+      } else if (msg.type === "input_blocked") {
+        showSessionToast(
+          msg.reason === "finestra-amministratore"
+            ? "Windows blocca i clic: la finestra in primo piano è aperta come amministratore. Avvia VeroDesk come amministratore sul PC remoto."
+            : msg.reason === "accessibilita-macos"
+              ? "Il Mac blocca mouse e tastiera: attiva VeroDesk Host in Impostazioni, Privacy e sicurezza, Accessibilità."
+              : "Il PC remoto ha rifiutato il clic. Sblocca lo schermo del PC e riprova.",
+          "warn"
+        );
       } else if (msg.type === "capture_status") {
         if (msg.state === "streaming") {
           lastCaptureDetail = "";
@@ -1043,6 +1093,7 @@ async function startPeerConnection() {
     } else if (st === "connected" && waitingForVideoFrame) {
       setIgnitionStatus("Canale sicuro stabilito · Avvio video…");
     } else if (st === "failed" || st === "disconnected" || st === "closed") {
+      if (st !== "closed") segnalaErrore("errore", `p2p-${st}`, "", { stato_ice: pc?.iceConnectionState || "", versione_remota: versioneHost });
       teardown(sessionStart > 0, "Connessione P2P interrotta.");
     }
   };
@@ -1146,6 +1197,7 @@ function connect(codeDigits, pin) {
       case "auth_ok":
         viewOnlySession = msg.mode === "view_only";
         remoteHostHasNewProtocol = Boolean(msg.os);
+        versioneHost = String(msg.version || "");
         lastCaptureDetail = "";
         remoteOS = inferRemoteOS(msg.os, msg.encoder, msg.hostName);
         updateQuickActionsForOS();
@@ -1216,6 +1268,7 @@ function connect(codeDigits, pin) {
   };
 
   ws.onerror = () => {
+    segnalaErrore("errore", "signaling-errore");
     teardown(false, "Impossibile raggiungere il server di signaling.");
   };
 }
@@ -1914,6 +1967,7 @@ monitorSelect?.addEventListener("change", () => {
   focusRemoteCanvas();
 });
 
+let ultimoRitardoSegnalato = 0;
 function adaptQualityToRtt(ms) {
   if (viewOnlySession || !qualitySelect || waitingForVideoFrame) return;
   if (!rttMinSession || ms < rttMinSession) rttMinSession = ms;
@@ -1922,6 +1976,10 @@ function adaptQualityToRtt(ms) {
   if (rttRecent.length < 4) return;
   const soglia = Math.max(rttMinSession + 250, 350);
   if (!rttRecent.every((v) => v > soglia)) return;
+  if (Date.now() - ultimoRitardoSegnalato > 60000) {
+    ultimoRitardoSegnalato = Date.now();
+    segnalaErrore("avviso", "ritardo-alto", "", { rtt_ms: ms, versione_remota: versioneHost });
+  }
   if (Date.now() - lastAutoQualityAt < 15000) return;
   const cur = QUALITY_STEPS.indexOf(qualitySelect.value);
   if (cur < 0 || cur >= QUALITY_STEPS.length - 1) return;

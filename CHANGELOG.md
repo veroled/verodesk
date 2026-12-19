@@ -1,5 +1,11 @@
 # VeroDesk — Note di aggiornamento (Changelog)
 
+## Viewer web · Host v0.5.1 (preparato, non pubblicato) — 19/12/2026
+
+- **Video assente all'avvio:** il viewer lascia all'host il tempo di avviare la cattura invece di farla ripartire a 3,5 e 7 secondi; l'host 0.5.1 ignora i riavvii mentre la cattura sta partendo e conserva il punto raggiunto nella catena degli encoder.
+- **Clic che non arrivano:** l'host 0.5.1 riconosce gli input rifiutati (su Windows, finestra aperta come amministratore; su macOS, Accessibilità non concessa) e il viewer lo mostra.
+- **Registro errori `log.verotek.io`** (`apps/log/`): Worker e D1 nell'Unione Europea, 30 giorni. Il viewer invia i soli codici tecnici; sull'host è spento e si attiva con `--diagnostica`.
+
 ## v0.5.0 (Web & Host Windows/macOS) · App iOS v1.1.1 — 16/12/2026
 
 - **Più monitor:** l'host invia l'elenco degli schermi (`monitors`) e cambia schermo su `select_monitor`. macOS: `CGGetActiveDisplayList` = indice `Capture screen N` di avfoundation; Windows: DXGI adattatore 0 = `ddagrab output_idx`, schermi su un'altra GPU con `gdigrab` e offset. Il mouse viene mappato sul rettangolo dello schermo scelto (`MOUSEEVENTF_VIRTUALDESK` su Windows).

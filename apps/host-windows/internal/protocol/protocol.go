@@ -11,7 +11,7 @@ import (
 )
 
 // HostVersion identifica la release corrente di VeroDesk Host (Windows/macOS).
-const HostVersion = "0.5.0"
+const HostVersion = "0.5.1"
 
 // NormalizeCode estrae esattamente 9 cifre dal codice VeroDesk.
 func NormalizeCode(raw string) (string, bool) {

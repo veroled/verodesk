@@ -1,0 +1,29 @@
+name = "verotek-log"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+preview_urls = false
+
+routes = [{ pattern = "log.verotek.io", custom_domain = true }]
+
+# Pulizia giornaliera degli eventi oltre 30 giorni.
+[triggers]
+crons = ["17 3 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "verotek-log-db"
+database_id = "be0b730e-94a8-4283-b422-ac24bb1f9bc6"
+migrations_dir = "migrations"
+
+[[ratelimits]]
+name = "FRENO"
+namespace_id = "41901"
+simple = { limit = 30, period = 60 }
+
+[[ratelimits]]
+name = "FRENO_ACCESSO"
+namespace_id = "41902"
+simple = { limit = 5, period = 60 }
+
+# Segreto: LOG_ADMIN_TOKEN (wrangler secret put). Copia nel Portachiavi: servizio "verotek-log".

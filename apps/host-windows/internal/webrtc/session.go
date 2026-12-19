@@ -21,6 +21,7 @@ import (
 	"github.com/pion/webrtc/v4/pkg/media"
 	"verodesk/host-windows/internal/actions"
 	"verodesk/host-windows/internal/capture"
+	"verodesk/host-windows/internal/diag"
 	"verodesk/host-windows/internal/events"
 	"verodesk/host-windows/internal/health"
 	"verodesk/host-windows/internal/input"
@@ -67,6 +68,20 @@ type HostAgent struct {
 	controlDC    *webrtc.DataChannel
 	activeScreen int // indice monitor catturato (0 = principale / primo)
 	pendingICE   []webrtc.ICECandidateInit
+	capAvvio     time.Time // avvio della cattura in corso
+	capAttiva    bool      // ha gia' inviato almeno un fotogramma
+	capTentativo int       // posizione nella catena dei metodi, conservata fra i riavvii
+	capMonitor   int
+	ultimoBlocco atomic.Int64
+}
+
+// attesaPrimoFrame: entro questo tempo una cattura appena avviata non si interrompe. Il watchdog di
+// capture.Stream (4,5 s / 7,5 s) decide da solo quando passare al metodo successivo.
+const attesaPrimoFrame = 9 * time.Second
+
+// catturaInAvvio dice se un riavvio chiesto dal viewer ucciderebbe una cattura che sta ancora partendo.
+func catturaInAvvio(inCorso, attiva bool, avvio, adesso time.Time) bool {
+	return inCorso && !attiva && adesso.Sub(avvio) < attesaPrimoFrame
 }
 
 func NewHostAgent(opts Options) *HostAgent {
@@ -103,6 +118,7 @@ func (a *HostAgent) Run(ctx context.Context) error {
 			return nil
 		}
 		log.Printf("[host] Signaling disconnesso (%v). Riconnessione tra 2s...", err)
+		diag.Invia("avviso", "signaling-caduto", fmt.Sprint(err), nil)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -227,6 +243,7 @@ func (a *HostAgent) handleSignal(ctx context.Context, msg protocol.SignalMessage
 		}
 		if err := a.startWebRTC(ctx, msg.SDP); err != nil {
 			log.Printf("[host] Errore avvio WebRTC: %v", err)
+			diag.Invia("errore", "webrtc-avvio", err.Error(), nil)
 			_ = a.sendSignal(protocol.SignalMessage{Type: "bye", Reason: err.Error()})
 		}
 	case "ice":
@@ -456,6 +473,9 @@ func (a *HostAgent) startWebRTC(parentCtx context.Context, offerSDP string) erro
 
 	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
 		log.Printf("[webrtc] Stato connessione P2P: %s", state.String())
+		if state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateDisconnected {
+			diag.Invia("errore", "p2p-"+state.String(), "", nil)
+		}
 		if state == webrtc.PeerConnectionStateConnected {
 			startCapture()
 		} else if state == webrtc.PeerConnectionStateFailed || state == webrtc.PeerConnectionStateClosed || state == webrtc.PeerConnectionStateDisconnected {
@@ -601,21 +621,41 @@ func (a *HostAgent) restartCapture(parentCtx context.Context, videoTrack *webrtc
 		a.sessMu.Unlock()
 		return
 	}
+	stessoMonitor := a.capMonitor == a.activeScreen
+	a.curFPS = fps
+	a.curBitrate = bitrate
+	if stessoMonitor && catturaInAvvio(a.capStop != nil, a.capAttiva, a.capAvvio, time.Now()) {
+		a.sessMu.Unlock()
+		log.Printf("[capture] Riavvio ignorato: la cattura sta ancora partendo")
+		return
+	}
 	if a.capStop != nil {
 		a.capStop()
 	}
+	if !stessoMonitor {
+		a.capTentativo = 0
+	}
+	a.capMonitor = a.activeScreen
+	a.capAvvio = time.Now()
+	a.capAttiva = false
+	primoTentativo := a.capTentativo
 	capCtx, capCancel := context.WithCancel(parentCtx)
 	a.capStop = capCancel
-	a.curFPS = fps
-	a.curBitrate = bitrate
 	mon := input.FindMonitor(input.ListMonitors(), a.activeScreen)
 	a.sessMu.Unlock()
 
 	go func() {
-		chain := buildCaptureChain(runtime.GOOS, fps, bitrate, a.opts.Encoder, mon)
-
-		for attempt := 0; capCtx.Err() == nil; attempt++ {
+		for attempt := primoTentativo; capCtx.Err() == nil; attempt++ {
+			a.sessMu.Lock()
+			// Riletta a ogni tentativo: la qualita' chiesta durante l'avvio vale dal metodo successivo.
+			chain := buildCaptureChain(runtime.GOOS, a.curFPS, a.curBitrate, a.opts.Encoder, mon)
 			cfg := chain[attempt%len(chain)]
+			if capCtx.Err() == nil {
+				a.capTentativo = attempt
+				a.capAvvio = time.Now()
+				a.capAttiva = false
+			}
+			a.sessMu.Unlock()
 			frames := 0
 			sendFrame := func(au capture.AccessUnit) {
 				frames++
@@ -623,6 +663,12 @@ func (a *HostAgent) restartCapture(parentCtx context.Context, videoTrack *webrtc
 					a.lastKeyNs.Store(time.Now().UnixNano())
 				}
 				if frames == 1 {
+					a.sessMu.Lock()
+					if capCtx.Err() == nil {
+						a.capAttiva = true
+					}
+					a.sessMu.Unlock()
+					diag.Invia("info", "cattura-avviata", "", map[string]any{"encoder": cfg.Encoder, "input": cfg.Input, "fps": cfg.FPS, "tentativo": attempt})
 					log.Printf("[capture] Primo frame inviato su WebRTC (%s/%s, keyframe=%v, %d KB)", cfg.Encoder, cfg.Input, au.IsKeyFrame, len(au.Data)/1024)
 					a.sendCaptureStatus("streaming", cfg.Encoder, cfg.Input, "")
 				}
@@ -644,6 +690,7 @@ func (a *HostAgent) restartCapture(parentCtx context.Context, videoTrack *webrtc
 			}
 			log.Printf("[capture] Pipeline %s/%s terminata o in stallo (%v) -> passo al fallback successivo", cfg.Encoder, cfg.Input, err)
 			a.sendCaptureStatus("retrying", cfg.Encoder, cfg.Input, errMsg)
+			diag.Invia("errore", "cattura-ferma", errMsg, map[string]any{"encoder": cfg.Encoder, "input": cfg.Input, "fps": cfg.FPS, "tentativo": attempt, "fotogrammi": frames})
 			select {
 			case <-capCtx.Done():
 				return
@@ -651,6 +698,32 @@ func (a *HostAgent) restartCapture(parentCtx context.Context, videoTrack *webrtc
 			}
 		}
 	}()
+}
+
+// controllaClic avvisa il viewer quando il sistema scarta i clic. Windows non restituisce errore se la
+// finestra in primo piano gira come amministratore e VeroDesk no: va riconosciuto a parte.
+func (a *HostAgent) controllaClic() {
+	time.Sleep(60 * time.Millisecond)
+	motivo := input.BloccoInput()
+	if motivo == "" {
+		return
+	}
+	adesso := time.Now().UnixNano()
+	ultimo := a.ultimoBlocco.Load()
+	if adesso-ultimo < int64(15*time.Second) || !a.ultimoBlocco.CompareAndSwap(ultimo, adesso) {
+		return
+	}
+	log.Printf("[input] Clic bloccato dal sistema: %s", motivo)
+	diag.Invia("errore", "clic-bloccato", motivo, nil)
+	a.sessMu.Lock()
+	dc := a.controlDC
+	a.sessMu.Unlock()
+	if dc == nil || dc.ReadyState() != webrtc.DataChannelStateOpen {
+		return
+	}
+	if b, err := json.Marshal(map[string]string{"type": "input_blocked", "reason": motivo}); err == nil {
+		_ = dc.SendText(string(b))
+	}
 }
 
 func (a *HostAgent) stopCaptureOnly() {
@@ -669,6 +742,7 @@ func (a *HostAgent) handleControl(cm protocol.ControlMessage) {
 		input.MoveMouse(cm.X, cm.Y)
 	case "mouse_down":
 		input.MouseButton(cm.X, cm.Y, cm.Button, true)
+		go a.controllaClic()
 	case "mouse_up":
 		input.MouseButton(cm.X, cm.Y, cm.Button, false)
 		if cm.Button == 0 {
@@ -927,6 +1001,8 @@ func (a *HostAgent) resetPeerOnly() {
 	cancel := a.capStop
 	pc := a.pc
 	a.capStop = nil
+	a.capTentativo = 0
+	a.capAttiva = false
 	a.pc = nil
 	a.videoTrack = nil
 	a.controlDC = nil

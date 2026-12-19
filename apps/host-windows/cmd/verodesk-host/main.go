@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"verodesk/host-windows/internal/capture"
+	"verodesk/host-windows/internal/diag"
 	"verodesk/host-windows/internal/input"
 	"verodesk/host-windows/internal/protocol"
 	"verodesk/host-windows/internal/signaling"
@@ -64,6 +65,8 @@ type savedConfig struct {
 	RequireConsent *bool  `json:"requireConsent,omitempty"`
 	Unattended     *bool  `json:"unattended,omitempty"`
 	DisableOverlay *bool  `json:"disableOverlay,omitempty"`
+	// Diagnostica invia errori tecnici a log.verotek.io: solo se l'utente la attiva.
+	Diagnostica *bool `json:"diagnostica,omitempty"`
 }
 
 func defaultConfigDir() string {
@@ -153,6 +156,7 @@ func main() {
 	requireConsent := flag.Bool("require-consent", false, "Chiedi conferma SEMPRE, anche per operatori già autorizzati")
 	unattended := flag.Bool("unattended", false, "Modalità server/totem senza operatore: accetta senza popup chi conosce il PIN")
 	noOverlay := flag.Bool("no-overlay", false, "Disattiva il bordo perimetrale e la barra sessione attiva sul monitor locale")
+	diagnostica := flag.Bool("diagnostica", false, "Invia gli errori tecnici a VEROTEK (nessuna schermata, PIN o contenuto)")
 	showVersion := flag.Bool("version", false, "Stampa la versione di VeroDesk Host ed esce")
 	flag.Parse()
 
@@ -199,6 +203,9 @@ func main() {
 	}
 	if !passed["unattended"] && sc.Unattended != nil {
 		*unattended = *sc.Unattended
+	}
+	if !passed["diagnostica"] && sc.Diagnostica != nil {
+		*diagnostica = *sc.Diagnostica
 	}
 	if !passed["no-overlay"] && sc.DisableOverlay != nil {
 		*noOverlay = *sc.DisableOverlay
@@ -272,6 +279,11 @@ func main() {
 			log.Printf("[capture] Auto-bootstrap FFmpeg fallito: %v", ffErr)
 			fmt.Printf("  AVVISO: motore video non scaricato (%v).\n", ffErr)
 		}
+	}
+
+	if *diagnostica {
+		chiudi := diag.Avvia(filepath.Dir(*cfgPathFlag), protocol.HostVersion)
+		defer chiudi()
 	}
 
 	encoder := capture.DetectEncoder(*encoderFlag)

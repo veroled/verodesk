@@ -5,10 +5,13 @@ package input
 import (
 	"math"
 	"runtime"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"unicode/utf16"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 var (
@@ -94,6 +97,50 @@ type guiThreadInfo struct {
 	hwndMoveSize  uintptr
 	hwndCaret     uintptr
 	rcCaret       winRect
+}
+
+var inputRifiutati atomic.Int64
+
+func inviaInput(in unsafe.Pointer, dim uintptr) {
+	if n, _, _ := procSendInput.Call(1, uintptr(in), dim); n == 0 {
+		inputRifiutati.Add(1)
+	}
+}
+
+// BloccoInput restituisce "finestra-amministratore" o "input-rifiutato" se i clic non arrivano, "" se e' tutto a posto.
+func BloccoInput() string {
+	if inputRifiutati.Swap(0) > 0 {
+		return "input-rifiutato"
+	}
+	if windows.GetCurrentProcessToken().IsElevated() {
+		return ""
+	}
+	hwnd := windows.GetForegroundWindow()
+	if hwnd == 0 {
+		return ""
+	}
+	var pid uint32
+	if _, err := windows.GetWindowThreadProcessId(hwnd, &pid); err != nil || pid == 0 {
+		return ""
+	}
+	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+	if err != nil {
+		return ""
+	}
+	defer windows.CloseHandle(h)
+	var tok windows.Token
+	if err := windows.OpenProcessToken(h, windows.TOKEN_QUERY, &tok); err != nil {
+		// Il token di un processo amministratore non e' leggibile da uno normale.
+		if err == windows.ERROR_ACCESS_DENIED {
+			return "finestra-amministratore"
+		}
+		return ""
+	}
+	defer tok.Close()
+	if tok.IsElevated() {
+		return "finestra-amministratore"
+	}
+	return ""
 }
 
 // CheckAccessibilityPermission su Windows non richiede consenso TCC dedicato.
@@ -257,7 +304,7 @@ func MoveMouse(x, y float64) {
 			dwFlags: mouseEventMove | mouseEventAbsolute | extra,
 		},
 	}
-	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+	inviaInput(unsafe.Pointer(&in), unsafe.Sizeof(in))
 }
 
 // MouseButton invia pressione o rilascio di un tasto del mouse (0=sx, 1=centro, 2=dx).
@@ -292,7 +339,7 @@ func MouseButton(x, y float64, button int, down bool) {
 			dwFlags: flag,
 		},
 	}
-	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+	inviaInput(unsafe.Pointer(&in), unsafe.Sizeof(in))
 }
 
 // MouseWheel invia lo scorrimento verticale/orizzontale della rotella.
@@ -314,7 +361,7 @@ func MouseWheel(deltaX, deltaY float64) {
 				dwFlags:   mouseEventWheel,
 			},
 		}
-		procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+		inviaInput(unsafe.Pointer(&in), unsafe.Sizeof(in))
 	}
 	if deltaX != 0 {
 		amount := int32(math.Round(deltaX))
@@ -326,7 +373,7 @@ func MouseWheel(deltaX, deltaY float64) {
 					dwFlags:   mouseEventHWheel,
 				},
 			}
-			procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+			inviaInput(unsafe.Pointer(&in), unsafe.Sizeof(in))
 		}
 	}
 }
@@ -351,7 +398,7 @@ func SendKey(w3cCode string, down bool) {
 			dwFlags: flags,
 		},
 	}
-	procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+	inviaInput(unsafe.Pointer(&in), unsafe.Sizeof(in))
 }
 
 // SetClipboardText copia testo UTF-16 negli appunti di Windows (con retry su lock temporaneo).
