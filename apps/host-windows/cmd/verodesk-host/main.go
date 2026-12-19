@@ -266,6 +266,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if err := capture.AlzaPriorita(); err != nil {
+		log.Printf("[host] Priorità non alzata: %v", err)
+	}
+
 	// Auto-bootstrap trasparente di FFmpeg su Windows (zero PowerShell/WinGet per il cliente)
 	if runtime.GOOS == "windows" && !capture.HasUsableFFmpeg() {
 		fmt.Println("============================================================")
