@@ -15,6 +15,8 @@ type Info struct {
 	AdapterName         string   `json:"adapterName,omitempty"`
 	IsEthernet          bool     `json:"isEthernet"`
 	NICWolEnabled       *bool    `json:"nicWolEnabled,omitempty"`
+	ULPDisabled         *bool    `json:"ulpDisabled,omitempty"`
+	EEEDisabled         *bool    `json:"eeeDisabled,omitempty"`
 	FastStartupDisabled *bool    `json:"fastStartupDisabled,omitempty"`
 	BoardVendor         string   `json:"boardVendor,omitempty"`
 	BoardModel          string   `json:"boardModel,omitempty"`

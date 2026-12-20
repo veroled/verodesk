@@ -72,11 +72,11 @@ function createMockD1() {
                   .map((r) => ({ ...r }));
                 return { results };
               }
-              if (normalized.startsWith("SELECT code, name FROM devices WHERE user_id = ? AND code != ?")) {
+              if (normalized.startsWith("SELECT code, name, os FROM devices WHERE user_id = ? AND code != ?")) {
                 const [uid, code] = params;
                 const results = [...devices.values()]
                   .filter((r) => r.user_id === uid && r.code !== code)
-                  .map((r) => ({ code: r.code, name: r.name }));
+                  .map((r) => ({ code: r.code, name: r.name, os: r.os || "" }));
                 return { results };
               }
               throw new Error(`Query all() non gestita nel mock D1: ${normalized}`);
@@ -1009,7 +1009,7 @@ test("POST /api/devices/:id/wol e PATCH /api/devices/wol-meta: multi-tenant fail
   );
   assert.equal(crossTenant.status, 404);
 
-  // Proprietario -> 200 via peer_relay (MacBook Pro online!)
+  // Proprietario -> 200 via peer_relay (MacBook Pro online!) con warning perché manca un relay NAS
   const okWol = await worker.fetch(
     new Request(`https://desk.verotek.io/api/devices/${pcDev.id}/wol`, {
       method: "POST",
@@ -1023,6 +1023,49 @@ test("POST /api/devices/:id/wol e PATCH /api/devices/wol-meta: multi-tenant fail
   assert.equal(wolJson.method, "peer_relay");
   assert.equal(wolJson.mac, "B4:2E:99:A8:FE:4A");
   assert.ok(wolJson.sentVia.includes("MacBook Pro"));
+  assert.ok(String(wolJson.warning || "").includes("stessa rete locale"));
+
+  // Aggiungiamo un relay NAS dedicato (os="relay") online -> priorita' nas_relay senza warning
+  const envNas = createMockEnv(new Set(["749182635", "651505783"]));
+  const cookieNas = await makeAuthCookie(envNas, { uid: "u_a", email: "a@veroled.it", name: "Paolo", provider: "google" });
+  const rPc2 = await worker.fetch(
+    new Request("https://desk.verotek.io/api/devices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieNas },
+      body: JSON.stringify({ code: "498288606", name: "PC Ufficio", os: "Windows", pin: "246810", mac: "b4-2e-99-a8-fe-4a" }),
+    }),
+    envNas
+  );
+  const pcDev2 = (await rPc2.json()).device;
+  await worker.fetch(
+    new Request("https://desk.verotek.io/api/devices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieNas },
+      body: JSON.stringify({ code: "651505783", name: "MacBook Pro", os: "macOS", pin: "246810" }),
+    }),
+    envNas
+  );
+  await worker.fetch(
+    new Request("https://desk.verotek.io/api/devices", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieNas },
+      body: JSON.stringify({ code: "749182635", name: "NAS Ufficio (Relay WoL)", os: "relay" }),
+    }),
+    envNas
+  );
+  const okNasWol = await worker.fetch(
+    new Request(`https://desk.verotek.io/api/devices/${pcDev2.id}/wol`, {
+      method: "POST",
+      headers: { Cookie: cookieNas },
+    }),
+    envNas
+  );
+  assert.equal(okNasWol.status, 200);
+  const nasWolJson = await okNasWol.json();
+  assert.equal(nasWolJson.ok, true);
+  assert.equal(nasWolJson.method, "nas_relay");
+  assert.equal(nasWolJson.sentVia[0], "NAS Ufficio (Relay WoL)");
+  assert.equal(nasWolJson.warning, undefined);
 
   // PATCH wol-meta aggiorna stato BIOS/NIC senza perdere il MAC
   const patchRes = await worker.fetch(

@@ -763,6 +763,22 @@ function renderHealthWol(wol) {
             : "Scheda di rete: stato Magic Packet da verificare",
     },
   ];
+  if (typeof wol.ulpDisabled === "boolean") {
+    checks.push({
+      ok: wol.ulpDisabled,
+      label: wol.ulpDisabled
+        ? "Scheda Ethernet: Ultra Low Power (ULP) disattivato (OK)"
+        : "Scheda Ethernet: Ultra Low Power (ULP) ATTIVO (blocca WoL da spento!)",
+    });
+  }
+  if (typeof wol.eeeDisabled === "boolean") {
+    checks.push({
+      ok: wol.eeeDisabled,
+      label: wol.eeeDisabled
+        ? "Scheda Ethernet: risparmio energetico EEE disattivato (OK)"
+        : "Scheda Ethernet: Energy-Efficient Ethernet (EEE) attivo (consigliato disattivarlo)",
+    });
+  }
   if (typeof wol.fastStartupDisabled === "boolean") {
     checks.push({
       ok: wol.fastStartupDisabled,
@@ -798,6 +814,8 @@ function renderHealthWol(wol) {
             ready: Boolean(wol.ready),
             isEthernet: Boolean(wol.isEthernet),
             nicWolEnabled: wol.nicWolEnabled,
+            ulpDisabled: wol.ulpDisabled,
+            eeeDisabled: wol.eeeDisabled,
             fastStartupDisabled: wol.fastStartupDisabled,
             boardVendor: wol.boardVendor || "",
             boardModel: wol.boardModel || "",
@@ -2367,16 +2385,20 @@ function renderDeviceCards(list) {
     st.append(dot, document.createTextNode(d.online ? "Online" : "Offline"));
     top.append(title, st);
 
+    const isRelay = String(d.os || "").trim().toLowerCase() === "relay";
+
     const meta = document.createElement("div");
     meta.className = "device-meta mono";
-    meta.textContent = `${formatCode(d.code)}${d.os ? ` · ${d.os}` : ""}`;
-    if (d.pin || d.hasPin) {
+    meta.textContent = isRelay
+      ? `${formatCode(d.code)} · Relay WoL LAN`
+      : `${formatCode(d.code)}${d.os ? ` · ${d.os}` : ""}`;
+    if (!isRelay && (d.pin || d.hasPin)) {
       const badge = document.createElement("span");
       badge.className = "pin-saved-badge";
       badge.textContent = "Password salvata";
       meta.appendChild(badge);
     }
-    if (d.mac) {
+    if (!isRelay && d.mac) {
       const macBadge = document.createElement("span");
       macBadge.className = "wol-badge";
       macBadge.textContent = d.wolStatus?.ready === false ? "WoL da configurare" : `WoL · ${d.mac}`;
@@ -2392,19 +2414,21 @@ function renderDeviceCards(list) {
     const acts = document.createElement("div");
     acts.className = "device-actions";
 
-    const btnConn = document.createElement("button");
-    btnConn.type = "button";
-    btnConn.className = "btn-primary";
-    btnConn.textContent = "Connetti";
-    btnConn.addEventListener("click", () => {
-      codeInput.value = formatCode(d.code);
-      pinInput.value = d.pin || "";
-      connect(d.code, d.pin || pinInput.value);
-    });
+    if (!isRelay) {
+      const btnConn = document.createElement("button");
+      btnConn.type = "button";
+      btnConn.className = "btn-primary";
+      btnConn.textContent = "Connetti";
+      btnConn.addEventListener("click", () => {
+        codeInput.value = formatCode(d.code);
+        pinInput.value = d.pin || "";
+        connect(d.code, d.pin || pinInput.value);
+      });
 
-    acts.appendChild(btnConn);
+      acts.appendChild(btnConn);
+    }
 
-    if (!d.online && isAccountLoggedIn) {
+    if (!isRelay && !d.online && isAccountLoggedIn) {
       const btnWol = document.createElement("button");
       btnWol.type = "button";
       btnWol.className = "btn-wol";
@@ -2427,7 +2451,8 @@ function renderDeviceCards(list) {
               return;
             }
             const via = Array.isArray(data.sentVia) && data.sentVia.length ? ` tramite ${data.sentVia.join(", ")}` : "";
-            showAuthNotice(`Magic Packet inviato a ${d.name} (${data.mac})${via}. Attesa accensione (15–30s)…`);
+            const warnSuffix = data.warning ? ` Nota: ${data.warning}` : "";
+            showAuthNotice(`Magic Packet inviato a ${d.name} (${data.mac})${via}. Attesa accensione (15–30s)…${warnSuffix}`);
             btnWol.textContent = "Accensione in corso…";
             if (wolPollTimer) clearInterval(wolPollTimer);
             let ticks = 0;

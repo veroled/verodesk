@@ -1,0 +1,18 @@
+services:
+  verodesk-wol-relay:
+    image: python:3.12-alpine
+    container_name: verodesk-wol-relay
+    network_mode: host
+    restart: unless-stopped
+    mem_limit: 64m
+    environment:
+      VERODESK_CODE: "${VERODESK_CODE}"
+      VERODESK_WS_HOST: "desk.verotek.io"
+      WOL_BROADCASTS: "192.168.1.255,255.255.255.255"
+      WOL_BIND_IP: "192.168.1.150"
+      PING_INTERVAL_SEC: "25"
+      PONG_TIMEOUT_SEC: "70"
+      TZ: "Europe/Rome"
+    volumes:
+      - ./relay.py:/app/relay.py:ro
+    command: ["python3", "-u", "/app/relay.py"]

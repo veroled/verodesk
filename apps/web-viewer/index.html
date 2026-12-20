@@ -806,7 +806,7 @@ cd verodesk &amp;&amp; ./scripts/build-mac.sh
             Attiva Wake-on-LAN sulla scheda di rete, spegne l'<em>Avvio Rapido</em> di Windows (che blocca l'accensione da spento) e ti stampa la marca del BIOS e il MAC address:
           </p>
           <div class="wol-cmd-row">
-            <pre id="wolPsCmd" class="code-block">Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | ForEach-Object { Enable-NetAdapterPowerManagement -Name $_.Name -WakeOnMagicPacket -ErrorAction SilentlyContinue; Write-Host "Scheda: $($_.Name) | MAC: $($_.MacAddress)" }; Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name 'HiberbootEnabled' -Value 0; $b=Get-CimInstance Win32_BaseBoard; Write-Host "Scheda madre (BIOS): $($b.Manufacturer) $($b.Product) — FATTO!"</pre>
+            <pre id="wolPsCmd" class="code-block">Get-NetAdapter | Where-Object {$_.Status -eq 'Up'} | ForEach-Object { $n=$_.Name; Enable-NetAdapterPowerManagement -Name $n -WakeOnMagicPacket -ErrorAction SilentlyContinue; @('ULPMode','EEELinkAdvertisement','ReduceSpeedOnPowerDown') | ForEach-Object { Set-NetAdapterAdvancedProperty -Name $n -RegistryKeyword $_ -RegistryValue 0 -NoRestart -ErrorAction SilentlyContinue }; Write-Host "Scheda: $n | MAC: $($_.MacAddress)" }; Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -Name 'HiberbootEnabled' -Value 0; $b=Get-CimInstance Win32_BaseBoard; Write-Host "Scheda madre (BIOS): $($b.Manufacturer) $($b.Product) — FATTO!"</pre>
             <button type="button" id="btnCopyWolPs" class="btn-primary">Copia comando Windows</button>
           </div>
         </section>

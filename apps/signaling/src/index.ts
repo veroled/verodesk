@@ -37,7 +37,23 @@ type HostSocketAttachment = {
   connectedAt?: number;
   lastSeen?: number;
   hasPing?: boolean;
+  netHash?: string;
 };
+
+function isRelayOs(os: string | null | undefined): boolean {
+  return String(os || "").trim().toLowerCase() === "relay";
+}
+
+async function hashNetIp(ip: string | null): Promise<string> {
+  const clean = String(ip || "").trim();
+  if (!clean) return "";
+  try {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(clean));
+    return Array.from(new Uint8Array(digest).slice(0, 8), (b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "";
+  }
+}
 
 const DOWNLOAD_CONTENT_TYPES: Record<string, string> = {
   "VeroDesk.exe": "application/vnd.microsoft.portable-executable",
@@ -490,7 +506,8 @@ export default {
       }
 
       const sentVia: string[] = [];
-      let method: "http_relay" | "peer_relay" | "none" = "none";
+      let method: "http_relay" | "nas_relay" | "peer_relay" | "none" = "none";
+      let usedDedicatedRelay = false;
 
       const relayUrl = sanitizeWolRelayUrl(target.wol_relay_url);
       if (relayUrl) {
@@ -504,6 +521,7 @@ export default {
           if (r.ok) {
             sentVia.push(`Relay ${new URL(relayUrl).host}`);
             method = "http_relay";
+            usedDedicatedRelay = true;
           }
         } catch {
           // fallback ai peer host online dello stesso account
@@ -511,14 +529,22 @@ export default {
       }
 
       const peersRes = await env.DB.prepare(
-        "SELECT code, name FROM devices WHERE user_id = ? AND code != ?"
+        "SELECT code, name, os FROM devices WHERE user_id = ? AND code != ?"
       )
         .bind(sess.uid, target.code)
-        .all<{ code: string; name: string }>();
-      for (const peer of peersRes.results || []) {
+        .all<{ code: string; name: string; os?: string }>();
+      const sortedPeers = [...(peersRes.results || [])].sort(
+        (a, b) => Number(isRelayOs(b.os)) - Number(isRelayOs(a.os))
+      );
+      for (const peer of sortedPeers) {
         if (await dispatchWolToHostRoom(env, peer.code, mac)) {
           sentVia.push(peer.name || peer.code);
-          if (method === "none") method = "peer_relay";
+          if (isRelayOs(peer.os)) {
+            usedDedicatedRelay = true;
+            if (method === "none" || method === "peer_relay") method = "nas_relay";
+          } else if (method === "none") {
+            method = "peer_relay";
+          }
         }
       }
 
@@ -535,7 +561,11 @@ export default {
         );
       }
 
-      return Response.json({ ok: true, mac, method, sentVia });
+      const warning =
+        !usedDedicatedRelay && method === "peer_relay"
+          ? "Nessun relay NAS attivo: Magic Packet inviato tramite un altro computer (funziona solo se si trova nella stessa rete locale del PC spento)."
+          : "";
+      return Response.json(warning ? { ok: true, mac, method, sentVia, warning } : { ok: true, mac, method, sentVia });
     }
 
     if (url.pathname.startsWith("/api/devices/") && request.method === "DELETE") {
@@ -786,7 +816,8 @@ export class SessionRoom implements DurableObject {
     this.state.acceptWebSocket(server, [role]);
     if (role === "host") {
       const now = Date.now();
-      this.writeAttachment(server, { connectedAt: now, lastSeen: now, hasPing: false });
+      const netHash = await hashNetIp(request.headers.get("CF-Connecting-IP"));
+      this.writeAttachment(server, { connectedAt: now, lastSeen: now, hasPing: false, netHash });
     }
 
     const otherRole: PeerRole = role === "host" ? "viewer" : "host";
@@ -830,6 +861,7 @@ export class SessionRoom implements DurableObject {
         connectedAt: Number(prev?.connectedAt || now),
         lastSeen: now,
         hasPing: Boolean(prev?.hasPing || msg.type === "ping"),
+        netHash: prev?.netHash || "",
       });
     }
 
