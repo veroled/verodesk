@@ -122,34 +122,50 @@ func (s *NALSplitter) Feed(chunk []byte, frameDuration time.Duration) []AccessUn
 		if len(body) > 0 {
 			nalType := body[0] & 0x1F
 			switch nalType {
-			case 7: // SPS
+			case 7: // SPS: precede sempre una nuova immagine
+				if s.hasSlice {
+					out = append(out, s.flush(frameDuration))
+				}
 				s.lastSPS = append([]byte(nil), nal...)
-			case 8: // PPS
+			case 8: // PPS: precede sempre una nuova immagine
+				if s.hasSlice {
+					out = append(out, s.flush(frameDuration))
+				}
 				s.lastPPS = append([]byte(nil), nal...)
-			case 9: // AUD: chiude frame precedente se presente
+			case 6, 9: // SEI / AUD: chiude il frame precedente se presente
 				if s.hasSlice {
 					out = append(out, s.flush(frameDuration))
 				}
 			case 5: // IDR slice (keyframe)
-				if s.hasSlice {
+				// ISO 14496-10 §7.3.3: il primo campo dello slice header è first_mb_in_slice (ue(v)).
+				// Vale 0 (inizio nuovo fotogramma) se e solo se il bit MSB di body[1] è 1.
+				// Gli encoder multi-slice (es. libx264 -tune zerolatency / sliced-threads) emettono
+				// più slice per lo stesso fotogramma: vanno accodate nello stesso AccessUnit.
+				isFirstSlice := len(body) > 1 && (body[1]&0x80) != 0
+				if s.hasSlice && (isFirstSlice || !s.isIDR) {
 					out = append(out, s.flush(frameDuration))
 				}
-				if len(s.lastSPS) > 0 {
-					s.pending = append(s.pending, s.lastSPS...)
-				}
-				if len(s.lastPPS) > 0 {
-					s.pending = append(s.pending, s.lastPPS...)
+				if !s.hasSlice {
+					if len(s.lastSPS) > 0 {
+						s.pending = append(s.pending, s.lastSPS...)
+					}
+					if len(s.lastPPS) > 0 {
+						s.pending = append(s.pending, s.lastPPS...)
+					}
+					s.hasSlice = true
+					s.isIDR = true
 				}
 				s.pending = append(s.pending, nal...)
-				s.hasSlice = true
-				s.isIDR = true
 			case 1: // Non-IDR slice
-				if s.hasSlice {
+				isFirstSlice := len(body) > 1 && (body[1]&0x80) != 0
+				if s.hasSlice && (isFirstSlice || s.isIDR) {
 					out = append(out, s.flush(frameDuration))
 				}
+				if !s.hasSlice {
+					s.hasSlice = true
+					s.isIDR = false
+				}
 				s.pending = append(s.pending, nal...)
-				s.hasSlice = true
-				s.isIDR = false
 			}
 		}
 

@@ -5,8 +5,9 @@
 - **Registro errori `log.verotek.io`:** interruttore «Invia errori tecnici a VEROTEK» nella schermata iniziale, spento di partenza, in italiano, inglese, cinese e arabo. Solo codici: `signaling-interrotto`, `host-non-online`, `chiuso-dall-host`, `negoziazione-fallita`, `motore-non-avviato`, `p2p-non-riuscito`, `collegamento-caduto`, `video-non-arrivato`, `server-ice-non-disponibili`, `servizio-irraggiungibile`, `accesso-fallito`, `condivisione-schermo-interrotta`, `arresto`, `blocco`. Mai ID del PC, PIN, testo dell'errore o immagini.
 - Privacy manifest e informativa `desk.verotek.io/privacy/` aggiornati (l'informativa va pubblicata prima dell'app). Primi test dell'app in `apps/ios/Tests`.
 
-## Viewer web · Host v0.5.1 (preparato, non pubblicato) — 19/12/2026
+## Viewer web · Host v0.5.1 — 21/12/2026
 
+- **Fix bande verdi su Chrome e 0 fotogrammi su Safari/iOS (H.264 multi-slice):** [`NALSplitter.Feed`](apps/host-windows/internal/capture/h264.go) riassembla ora tutte le slice orizzontali appartenenti allo stesso fotogramma (`first_mb_in_slice > 0`) in un unico `AccessUnit` WebRTC invece di chiudere un frame a ogni slice (bug introdotto quando `libx264 -tune zerolatency` o encoder hardware emettono più slice per frame).
 - **Video assente all'avvio:** il viewer lascia all'host il tempo di avviare la cattura invece di farla ripartire a 3,5 e 7 secondi; l'host 0.5.1 ignora i riavvii mentre la cattura sta partendo e conserva il punto raggiunto nella catena degli encoder.
 - **Cambio qualità:** l'host apriva la nuova cattura prima di chiudere la vecchia e, contendendosi la scheda video, il video si fermava. Ora ne gira una alla volta, la qualità scelta durante l'avvio viene applicata e il viewer non manda più un secondo riavvio.
 - **PC molto carico (Windows):** l'host 0.5.1 gira a priorità alta e la cattura sopra il normale; prima, con la CPU piena, video e clic restavano in coda dietro agli altri programmi.
