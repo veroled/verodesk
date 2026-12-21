@@ -71,7 +71,20 @@ const btnOpenChangelogFooter = document.getElementById("btnOpenChangelogFooter")
 const changelogModal = document.getElementById("changelogModal");
 const btnCloseChangelog = document.getElementById("btnCloseChangelog");
 const qaDisplayOffExit = document.getElementById("qaDisplayOffExit");
-const LATEST_HOST_VERSION = "0.5.0";
+const LATEST_HOST_VERSION = "0.5.1";
+function isVersionOlder(current, latest) {
+  const cur = String(current || "").trim().replace(/^v/i, "");
+  if (!cur) return true;
+  const a = cur.split(".").map((n) => parseInt(n, 10) || 0);
+  const b = String(latest || "").trim().replace(/^v/i, "").split(".").map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const da = a[i] || 0;
+    const db = b[i] || 0;
+    if (da !== db) return da < db;
+  }
+  return false;
+}
 const hWolBadge = document.getElementById("hWolBadge");
 const hWolSummary = document.getElementById("hWolSummary");
 const hWolList = document.getElementById("hWolList");
@@ -702,7 +715,7 @@ function renderHealth(h) {
   if (hHostVersion) {
     const v = String(h.version || "").trim();
     hHostVersion.textContent = v ? `v${v}` : "v0.3.x";
-    if (v !== LATEST_HOST_VERSION) {
+    if (isVersionOlder(v, LATEST_HOST_VERSION)) {
       const upd = document.createElement("button");
       upd.type = "button";
       upd.className = "host-ver-outdated";
