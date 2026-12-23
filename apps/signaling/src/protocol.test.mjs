@@ -729,6 +729,10 @@ test("/download/: consente VeroDesk.exe, VeroDesk-Windows-x64.zip, ffmpeg-win64.
       },
     ],
     [
+      "VeroCRM-1.1.0-Windows.exe",
+      { httpEtag: '"etag-crm-1"', body: new Uint8Array([77, 90, 0, 0]), writeHttpMetadata() {} },
+    ],
+    [
       "ffmpeg-win64.zip",
       {
         httpEtag: '"etag-ff-1"',
@@ -766,6 +770,10 @@ test("/download/: consente VeroDesk.exe, VeroDesk-Windows-x64.zip, ffmpeg-win64.
   const ffRes = await worker.fetch(new Request("https://desk.verotek.io/download/ffmpeg-win64.zip"), env, ctx);
   assert.equal(ffRes.status, 200);
   assert.equal(ffRes.headers.get("content-type"), "application/zip");
+
+  const crmRes = await worker.fetch(new Request("https://desk.verotek.io/download/VeroCRM-1.1.0-Windows.exe"), env, ctx);
+  assert.equal(crmRes.status, 200);
+  assert.match(crmRes.headers.get("content-disposition") || "", /attachment; filename="VeroCRM-1\.1\.0-Windows\.exe"/);
 
   const badRes = await worker.fetch(new Request("https://desk.verotek.io/download/altro.exe"), env, ctx);
   assert.equal(badRes.status, 404);

@@ -61,6 +61,8 @@ const DOWNLOAD_CONTENT_TYPES: Record<string, string> = {
   "ffmpeg-win64.zip": "application/zip",
   "VeroDesk-macOS.dmg": "application/x-apple-diskimage",
   "VeroDesk-Presentazione-Business.pdf": "application/pdf",
+  // VeroCRM Locale: installatore firmato, link diretto non elencato nel sito.
+  "VeroCRM-1.1.0-Windows.exe": "application/vnd.microsoft.portable-executable",
 };
 
 function timingSafeEqualStr(a: string, b: string): boolean {
