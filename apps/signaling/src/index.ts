@@ -61,9 +61,17 @@ const DOWNLOAD_CONTENT_TYPES: Record<string, string> = {
   "ffmpeg-win64.zip": "application/zip",
   "VeroDesk-macOS.dmg": "application/x-apple-diskimage",
   "VeroDesk-Presentazione-Business.pdf": "application/pdf",
-  // VeroCRM Locale: installatore firmato, link diretto non elencato nel sito.
-  "VeroCRM-1.1.0-Windows.exe": "application/vnd.microsoft.portable-executable",
+  // VeroCRM Locale: elenco letto dagli aggiornamenti automatici.
+  "VeroCRM-latest.json": "application/json; charset=utf-8",
 };
+
+/** Le versioni di VeroCRM Locale si pubblicano caricando il file, senza toccare il Worker. */
+function downloadContentType(key: string): string | undefined {
+  if (Object.hasOwn(DOWNLOAD_CONTENT_TYPES, key)) return DOWNLOAD_CONTENT_TYPES[key];
+  const m = /^VeroCRM-\d{1,4}\.\d{1,4}\.\d{1,4}-(Windows\.exe|macOS\.dmg)$/.exec(key);
+  if (!m) return undefined;
+  return m[1] === "Windows.exe" ? DOWNLOAD_CONTENT_TYPES["VeroDesk.exe"] : DOWNLOAD_CONTENT_TYPES["VeroDesk-macOS.dmg"];
+}
 
 function timingSafeEqualStr(a: string, b: string): boolean {
   if (!a || !b || a.length !== b.length) return false;
@@ -682,7 +690,7 @@ export default {
 
     if (url.pathname.startsWith("/download/")) {
       const key = url.pathname.slice("/download/".length);
-      const contentType = DOWNLOAD_CONTENT_TYPES[key];
+      const contentType = downloadContentType(key);
       if (!contentType) {
         return new Response("File non trovato", { status: 404 });
       }
