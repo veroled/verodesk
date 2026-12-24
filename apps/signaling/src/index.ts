@@ -61,14 +61,15 @@ const DOWNLOAD_CONTENT_TYPES: Record<string, string> = {
   "ffmpeg-win64.zip": "application/zip",
   "VeroDesk-macOS.dmg": "application/x-apple-diskimage",
   "VeroDesk-Presentazione-Business.pdf": "application/pdf",
-  // VeroCRM Locale: elenco letto dagli aggiornamenti automatici.
+  // VeroCRM Locale e VeroERP: elenchi letti dagli aggiornamenti automatici.
   "VeroCRM-latest.json": "application/json; charset=utf-8",
+  "VeroERP-latest.json": "application/json; charset=utf-8",
 };
 
-/** Le versioni di VeroCRM Locale si pubblicano caricando il file, senza toccare il Worker. */
+/** Le versioni di VeroCRM Locale e di VeroERP si pubblicano caricando il file, senza toccare il Worker. */
 function downloadContentType(key: string): string | undefined {
   if (Object.hasOwn(DOWNLOAD_CONTENT_TYPES, key)) return DOWNLOAD_CONTENT_TYPES[key];
-  const m = /^VeroCRM-\d{1,4}\.\d{1,4}\.\d{1,4}-(Windows\.exe|macOS\.dmg)$/.exec(key);
+  const m = /^Vero(?:CRM|ERP)-\d{1,4}\.\d{1,4}\.\d{1,4}-(Windows\.exe|macOS\.dmg)$/.exec(key);
   if (!m) return undefined;
   return m[1] === "Windows.exe" ? DOWNLOAD_CONTENT_TYPES["VeroDesk.exe"] : DOWNLOAD_CONTENT_TYPES["VeroDesk-macOS.dmg"];
 }
