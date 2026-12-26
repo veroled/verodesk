@@ -215,7 +215,7 @@ export default {
             namespace: "android_app",
             package_name: "io.verotek.desk",
             sha256_cert_fingerprints: [
-              "A8:BE:9E:A3:45:B0:DF:F0:E3:33:F2:37:CA:4A:70:39:DE:71:05:13:95:84:C4:62:B5:A8:47:AC:70:85:D3:55",
+              "D3:04:D0:25:CC:20:EE:5D:5F:17:D3:DA:64:93:7F:46:DC:C2:29:E6:0F:2A:23:7A:B2:85:92:86:78:CC:DC:AD",
             ],
           },
         },
