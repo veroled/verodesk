@@ -14,7 +14,7 @@ const SIBLING_AGENTI_BRAND = "/Users/veroled/veroled-agenti/brand";
 const EXPECTED_SHA256 = {
   verodeskLogoWhite: "90af2b30742fd8f459fa23841700e5eb6b4892bff1cbd1efdfea6dce2bca5589",
   veroledWordmarkWhite: "97fc9520199ce34d905faf240a78e6d482531fefb62b6034a9d3e831ccce5d4f",
-  verotekFavicon: "a02b173f8f446e5d2e2796b25ebcdcf6a9b6f57e82f23dc7a8467e0613beee11",
+  verodeskFavicon: "cb3021ce563acd9c07b61cb43127261be5d2b3c6bc0a32f7953fc739235ca34c",
 };
 
 function sha256File(absPath) {
@@ -85,7 +85,12 @@ test("geometria certificata logo VERODESK (V,E,R,O,D,E,K identiche + S spessore 
 
   assert.equal(sha256File(verodeskSvgPath), EXPECTED_SHA256.verodeskLogoWhite);
   assert.equal(sha256File(veroledSvgPath), EXPECTED_SHA256.veroledWordmarkWhite);
-  assert.equal(sha256File(faviconSvgPath), EXPECTED_SHA256.verotekFavicon);
+  assert.equal(sha256File(faviconSvgPath), EXPECTED_SHA256.verodeskFavicon);
+  // Icona dell'app: simbolo e colore di VeroDesk con la V certificata in basso (v-mark-mono.svg).
+  const favicon = readFileSync(faviconSvgPath, "utf8");
+  for (const punti of ["0 1.12 35.37 93.56 42.67 74.48 15.16 1.12 0 1.12", "97.5 1.12 49.03 129.31 50.15 132.11 62.5 132.11 112.47 1.12 97.5 1.12"]) {
+    assert.ok(favicon.includes(`points="${punti}"`), "V certificata mancante nella favicon");
+  }
 
   const svg = readFileSync(verodeskSvgPath, "utf8");
   assert.match(svg, /viewBox="0 0 970 133\.42"/);

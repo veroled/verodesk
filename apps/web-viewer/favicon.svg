@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <rect width="256" height="256" rx="56" fill="#000000"/>
-  <g fill="#ffffff" transform="translate(65.7, 54.4) scale(1.11)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="VeroDesk">
+  <defs><linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a7dd6"/><stop offset="1" stop-color="#1c3f86"/></linearGradient></defs>
+  <rect width="200" height="200" rx="45" fill="url(#f)"/>
+  <svg x="45" y="24" width="110" height="110" viewBox="0 0 100 100" color="#fff"><path d="M88 46V28A10 10 0 0 0 78 18H22A10 10 0 0 0 12 28V62A10 10 0 0 0 22 72H44" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M52 42 90 60 73 66 66 84Z" fill="currentColor"/></svg>
+  <svg x="86.496" y="150" width="27.013735645124974" height="32" viewBox="0 0 112.47 133.23" color="#fff"><g fill="currentColor">
     <polygon fill-rule="evenodd" points="0 1.12 35.37 93.56 42.67 74.48 15.16 1.12 0 1.12"/>
     <polygon fill-rule="evenodd" points="97.5 1.12 49.03 129.31 50.15 132.11 62.5 132.11 112.47 1.12 97.5 1.12"/>
-
-  </g>
+  </g></svg>
 </svg>

@@ -29,7 +29,7 @@
 ### Fonti verificate
 - `verodesk/apps/web-viewer/assets/verodesk-logo-white.svg` (`2.879` byte, SHA-256 `90af2b30742fd8f459fa23841700e5eb6b4892bff1cbd1efdfea6dce2bca5589`)
 - `verodesk/apps/web-viewer/assets/logo-veroled-white.svg` (`1.189` byte, SHA-256 `97fc9520199ce34d905faf240a78e6d482531fefb62b6034a9d3e831ccce5d4f`)
-- `verodesk/apps/web-viewer/favicon.svg` (`449` byte, SHA-256 `a02b173f8f446e5d2e2796b25ebcdcf6a9b6f57e82f23dc7a8467e0613beee11`)
+- `verodesk/apps/web-viewer/favicon.svg` (`1.039` byte, SHA-256 `cb3021ce563acd9c07b61cb43127261be5d2b3c6bc0a32f7953fc739235ca34c`)
 - `veroled-agenti/brand/veroled/wordmark-white.svg` (SHA-256 `97fc9520199ce34d905faf240a78e6d482531fefb62b6034a9d3e831ccce5d4f`)
 - `veroled-agenti/brand/verotek/verotek-logo-white.svg` (SHA-256 `3352da4913d6beb1cf8b0f20041c97e9fe53e01801df69ec0e2ef227ab6582bb`)
 - `veroled-agenti/brand/verocrm/verocrm-logo-white.svg` (SHA-256 `f889191e8bfbc12106e15867d467af8f5428027fcf9de3d43acdf95b162f29d4`)
@@ -45,7 +45,7 @@
 5. **`K`** (`translate(142.00, 0)` → `x = 880.00 .. 968.04`): asta verticale `6.55×130.99` + 2 bracci obliqui poligonali **identici** alla `K` certificata di `brand/verotek/verotek-logo-white.svg`.
 6. **Asset brand secondari in `verodesk`:**
    - `apps/web-viewer/assets/logo-veroled-white.svg` coincide byte-per-byte con `veroled-agenti/brand/veroled/wordmark-white.svg`.
-   - `apps/web-viewer/favicon.svg` coincide byte-per-byte con `veroled-agenti/brand/verotek/favicon.svg`.
+   - `apps/web-viewer/favicon.svg` è l'icona di VeroDesk (simbolo e colore suoi) con la `V` certificata di `veroled-agenti/brand/veroled/v-mark-mono.svg`; si genera con `veroled-apps/scripts/icone-app/genera.py --verodesk`.
 
 ---
 
