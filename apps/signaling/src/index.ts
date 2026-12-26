@@ -207,6 +207,28 @@ export default {
       });
     }
 
+    if (url.pathname === "/.well-known/assetlinks.json" && (request.method === "GET" || request.method === "HEAD")) {
+      const assetLinks = [
+        {
+          relation: ["delegate_permission/common.handle_all_urls"],
+          target: {
+            namespace: "android_app",
+            package_name: "io.verotek.desk",
+            sha256_cert_fingerprints: [
+              "A8:BE:9E:A3:45:B0:DF:F0:E3:33:F2:37:CA:4A:70:39:DE:71:05:13:95:84:C4:62:B5:A8:47:AC:70:85:D3:55",
+            ],
+          },
+        },
+      ];
+      return new Response(request.method === "HEAD" ? null : JSON.stringify(assetLinks, null, 2), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+
     if (url.pathname === "/health") {
       return Response.json({
         ok: true,
