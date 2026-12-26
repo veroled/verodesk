@@ -1,6 +1,7 @@
 import ReplayKit
 import SwiftUI
 import UIKit
+import VeroLEDUI
 
 struct BroadcastPickerRepresentable: UIViewRepresentable {
     let preferredExtension: String
@@ -25,15 +26,12 @@ struct BroadcastPickerRepresentable: UIViewRepresentable {
 struct AssistHostView: View {
     @Bindable var store: AppStore
     let l10n: L10n
+    @Environment(\.vero) private var vero
 
     @State private var assistCode: String = ""
     @State private var assistPin: String = ""
     @State private var broadcastState: AssistBroadcastState = .idle
     @State private var broadcastDetail: String = ""
-
-    private let bg = Color(.systemBackground)
-    private let surface = Color(.secondarySystemBackground)
-    private let border = Color.white.opacity(0.1)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -41,13 +39,13 @@ struct AssistHostView: View {
                 Text(l10n.t("assist_eyebrow"))
                     .font(.caption2.weight(.semibold))
                     .tracking(1.1)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(vero.azione)
                 Text(l10n.t("assist_title"))
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(vero.text)
                 Text(l10n.t("assist_desc"))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(vero.mute)
             }
 
             statusPill
@@ -56,80 +54,65 @@ struct AssistHostView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(l10n.t("assist_code_label"))
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(vero.mute)
                     Text(AssistSharedConfig.formatCode9(assistCode))
                         .font(.system(.headline, design: .monospaced, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(vero.text)
                         .environment(\.layoutDirection, .leftToRight)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(bg)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(border, lineWidth: 1)
-                        )
-                )
+                .padding(14)
+                .vdConcentricSurface(vero.s2, highlight: vero.vetroLuce, minimumRadius: 14)
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(l10n.t("assist_pin_label"))
                         .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(vero.mute)
                     Text(AssistSharedConfig.formatPin6(assistPin))
                         .font(.system(.headline, design: .monospaced, weight: .bold))
                         .monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(vero.text)
                         .environment(\.layoutDirection, .leftToRight)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(bg)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .stroke(border, lineWidth: 1)
-                        )
-                )
+                .padding(14)
+                .vdConcentricSurface(vero.s2, highlight: vero.vetroLuce, minimumRadius: 14)
             }
 
-            HStack(spacing: 10) {
-                Button {
-                    UIPasteboard.general.string = shareMessage
-                    store.showBanner(l10n.t("assist_copied"), isError: false)
-                } label: {
-                    Label(l10n.t("assist_copy"), systemImage: "doc.on.doc")
-                        .font(.footnote.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                }
-                .buttonStyle(.bordered)
+            VDGlassGroup(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button {
+                        UIPasteboard.general.string = shareMessage
+                        store.showBanner(l10n.t("assist_copied"), isError: false)
+                    } label: {
+                        Label(l10n.t("assist_copy"), systemImage: "doc.on.doc")
+                            .font(.footnote.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .vdGlassSecondaryAction(.small)
 
-                ShareLink(item: shareMessage) {
-                    Label(l10n.t("assist_share"), systemImage: "square.and.arrow.up")
-                        .font(.footnote.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                }
-                .buttonStyle(.bordered)
+                    ShareLink(item: shareMessage) {
+                        Label(l10n.t("assist_share"), systemImage: "square.and.arrow.up")
+                            .font(.footnote.weight(.semibold))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .vdGlassSecondaryAction(.small)
 
-                Button {
-                    regenerateCredentials()
-                } label: {
-                    Label(l10n.t("assist_regen"), systemImage: "arrow.triangle.2.circlepath")
-                        .font(.footnote.weight(.semibold))
-                        .frame(height: 36)
+                    Button {
+                        regenerateCredentials()
+                    } label: {
+                        Label(l10n.t("assist_regen"), systemImage: "arrow.triangle.2.circlepath")
+                            .font(.footnote.weight(.semibold))
+                    }
+                    .vdGlassSecondaryAction(.small)
                 }
-                .buttonStyle(.bordered)
             }
 
             HStack(spacing: 14) {
                 ZStack {
                     Circle()
-                        .fill(broadcastState == .live ? Color.red : Color.accentColor)
+                        .fill(broadcastState == .live ? vero.alarm : vero.azione)
                         .frame(width: 52, height: 52)
                     BroadcastPickerRepresentable(preferredExtension: AssistSharedConfig.broadcastExtensionBundleID)
                         .frame(width: 52, height: 52)
@@ -138,36 +121,22 @@ struct AssistHostView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(l10n.t("assist_start_title"))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(vero.text)
                     Text(l10n.t("assist_start_sub"))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(vero.mute)
                 }
                 Spacer()
             }
             .padding(14)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(bg)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .stroke(broadcastState == .live ? Color.red.opacity(0.6) : Color.accentColor.opacity(0.45), lineWidth: 1)
-                    )
-            )
+            .vdConcentricSurface(vero.s2, highlight: broadcastState == .live ? vero.alarm.opacity(0.45) : vero.azione.opacity(0.4), minimumRadius: 16)
 
             Text(l10n.t("assist_android_note"))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(vero.mute)
         }
-        .padding(18)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(border, lineWidth: 1)
-                )
-        )
+        .padding(20)
+        .vdConcentricSurface(vero.s1, highlight: vero.vetroLuce, minimumRadius: 22)
         .onAppear {
             loadOrCreateCredentials()
             refreshBroadcastState()
@@ -189,17 +158,17 @@ struct AssistHostView: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(statusColor)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
         .background(statusColor.opacity(0.14), in: Capsule())
     }
 
     private var statusColor: Color {
         switch broadcastState {
-        case .idle: return .secondary
-        case .waiting: return .orange
-        case .live: return .green
-        case .error: return .red
+        case .idle: return vero.mute
+        case .waiting: return vero.warn
+        case .live: return vero.ok
+        case .error: return vero.alarm
         }
     }
 

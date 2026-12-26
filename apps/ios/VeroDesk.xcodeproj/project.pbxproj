@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		07CB99FE3891E2DD950321B6 /* VeroLEDUI in Frameworks */ = {isa = PBXBuildFile; productRef = F63E0F2EC87C4618EDDC7006 /* VeroLEDUI */; };
 		098DAC350D30DA546946EFFE /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66B157FE3AFE820A5F628AB9 /* SessionView.swift */; };
 		0F68C28DE22210BDC65C90C2 /* WebRTCClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5646835F68D62DFF2A0E63A5 /* WebRTCClient.swift */; };
 		2D2673819F25080702E11EA8 /* AssistSharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370D5139D3C6F6B906156435 /* AssistSharedConfig.swift */; };
@@ -22,7 +23,9 @@
 		778BB1D61D4D328BAEA82F5D /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 963886E18DAABAA31843FD36 /* WebRTC */; };
 		799C799E4173EBFCD0B06E92 /* AssistSharedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370D5139D3C6F6B906156435 /* AssistSharedConfig.swift */; };
 		7A402D0D8557AF36CCC7A4F4 /* VeroDeskAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C0C02B0B87FA6CD43E919C5 /* VeroDeskAPI.swift */; };
+		7F74336B25C64925170BF9BB /* VeroDeskTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D52F6BE7A0D8598D1E3407F /* VeroDeskTheme.swift */; };
 		8CE798897663ABED22E5C2C6 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7C3366F3109B6B978418B335 /* PrivacyInfo.xcprivacy */; };
+		92A1D48C09E2BFA2A003069C /* VeroLEDUI in Frameworks */ = {isa = PBXBuildFile; productRef = EEF11A5F7AC72516D1095540 /* VeroLEDUI */; };
 		9665702B6D2C80F66668C12F /* RemoteVideoView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83A7341EE0C2B8FFDBC6FD90 /* RemoteVideoView.swift */; };
 		99C754CF75447D05B8CDA190 /* SampleHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00601616B3A0CD16478A553E /* SampleHandler.swift */; };
 		C336C1D1151498C6B30F066F /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = 685E519CED5642F109013AEF /* WebRTC */; };
@@ -47,10 +50,12 @@
 
 /* Begin PBXFileReference section */
 		00601616B3A0CD16478A553E /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
+		01100B8FE23D9ACEB39409DF /* veroled-ui */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "veroled-ui"; path = "../../../veroled-ui"; sourceTree = SOURCE_ROOT; };
 		02379178781B796270AD34CD /* SessionControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionControlsTests.swift; sourceTree = "<group>"; };
 		03954EBB55CFA2A9FF075828 /* ReplayKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ReplayKit.framework; path = System/Library/Frameworks/ReplayKit.framework; sourceTree = SDKROOT; };
 		07CBD239CE9679E6B6F84788 /* Diagnostica.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostica.swift; sourceTree = "<group>"; };
 		25A6CC1EA741AE8FBAC5B47C /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		2D52F6BE7A0D8598D1E3407F /* VeroDeskTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeroDeskTheme.swift; sourceTree = "<group>"; };
 		2D766DF46958F350F55C9010 /* AssistHostView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistHostView.swift; sourceTree = "<group>"; };
 		34E0DB469C7A227D7CC27797 /* VeroDesk.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = VeroDesk.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		370D5139D3C6F6B906156435 /* AssistSharedConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistSharedConfig.swift; sourceTree = "<group>"; };
@@ -80,6 +85,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C336C1D1151498C6B30F066F /* WebRTC in Frameworks */,
+				07CB99FE3891E2DD950321B6 /* VeroLEDUI in Frameworks */,
 				6152AC8C733E0F3CEB31B111 /* ReplayKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -89,6 +95,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				778BB1D61D4D328BAEA82F5D /* WebRTC in Frameworks */,
+				92A1D48C09E2BFA2A003069C /* VeroLEDUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -127,11 +134,20 @@
 			isa = PBXGroup;
 			children = (
 				279FE8697C231C768FE80376 /* BroadcastExtension */,
+				4A55EB054113E482818608E9 /* Packages */,
 				8A77FB7D562661440CBAD1C2 /* Sources */,
 				0BE20661A157AE4594B07E2F /* Tests */,
 				7C2BABA03B1553A94EEAFC58 /* Frameworks */,
 				06826A042720426CA7BE7159 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		4A55EB054113E482818608E9 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				01100B8FE23D9ACEB39409DF /* veroled-ui */,
+			);
+			name = Packages;
 			sourceTree = "<group>";
 		};
 		7C2BABA03B1553A94EEAFC58 /* Frameworks */ = {
@@ -161,6 +177,7 @@
 				66B157FE3AFE820A5F628AB9 /* SessionView.swift */,
 				6C0C02B0B87FA6CD43E919C5 /* VeroDeskAPI.swift */,
 				444EE8B197436B30E1591CF5 /* VeroDeskApp.swift */,
+				2D52F6BE7A0D8598D1E3407F /* VeroDeskTheme.swift */,
 				531F0A37BB56A96291E2EC65 /* VeroMarkShape.swift */,
 				5646835F68D62DFF2A0E63A5 /* WebRTCClient.swift */,
 			);
@@ -203,6 +220,7 @@
 			name = VeroDesk;
 			packageProductDependencies = (
 				963886E18DAABAA31843FD36 /* WebRTC */,
+				EEF11A5F7AC72516D1095540 /* VeroLEDUI */,
 			);
 			productName = VeroDesk;
 			productReference = 34E0DB469C7A227D7CC27797 /* VeroDesk.app */;
@@ -223,6 +241,7 @@
 			name = VeroDeskBroadcast;
 			packageProductDependencies = (
 				685E519CED5642F109013AEF /* WebRTC */,
+				F63E0F2EC87C4618EDDC7006 /* VeroLEDUI */,
 			);
 			productName = VeroDeskBroadcast;
 			productReference = 52F3139E6B2FA1E8967D287E /* VeroDeskBroadcast.appex */;
@@ -258,6 +277,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				5ED74AAFCD1423CF18449C62 /* XCRemoteSwiftPackageReference "WebRTC" */,
+				F40238F4DCCC6AA7AAABC6FF /* XCLocalSwiftPackageReference "../../../veroled-ui" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 06826A042720426CA7BE7159 /* Products */;
@@ -319,6 +339,7 @@
 				098DAC350D30DA546946EFFE /* SessionView.swift in Sources */,
 				7A402D0D8557AF36CCC7A4F4 /* VeroDeskAPI.swift in Sources */,
 				67E1E2B035F82936173257F1 /* VeroDeskApp.swift in Sources */,
+				7F74336B25C64925170BF9BB /* VeroDeskTheme.swift in Sources */,
 				519DFBC45F067BDA0C88494B /* VeroMarkShape.swift in Sources */,
 				0F68C28DE22210BDC65C90C2 /* WebRTCClient.swift in Sources */,
 			);
@@ -634,6 +655,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		F40238F4DCCC6AA7AAABC6FF /* XCLocalSwiftPackageReference "../../../veroled-ui" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "../../../veroled-ui";
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		5ED74AAFCD1423CF18449C62 /* XCRemoteSwiftPackageReference "WebRTC" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -655,6 +683,14 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 5ED74AAFCD1423CF18449C62 /* XCRemoteSwiftPackageReference "WebRTC" */;
 			productName = WebRTC;
+		};
+		EEF11A5F7AC72516D1095540 /* VeroLEDUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VeroLEDUI;
+		};
+		F63E0F2EC87C4618EDDC7006 /* VeroLEDUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VeroLEDUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

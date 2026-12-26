@@ -1,8 +1,36 @@
 import SwiftUI
 import UIKit
+import VeroLEDUI
+
+/// Calcolo puro dello spostamento cursore dalla fascia trackpad sopra la tastiera iOS.
+enum KeyboardTrackpadMath {
+    static func applyDelta(
+        current: CGPoint,
+        delta: CGSize,
+        viewportSize: CGSize,
+        videoSize: CGSize,
+        zoomScale: CGFloat
+    ) -> CGPoint {
+        guard viewportSize.width > 1, viewportSize.height > 1 else { return current }
+        let vw = videoSize.width > 0 ? videoSize.width : viewportSize.width
+        let vh = videoSize.height > 0 ? videoSize.height : viewportSize.height
+        let vAspect = vw / vh
+        let bAspect = viewportSize.width / viewportSize.height
+        let rW = vAspect > bAspect ? viewportSize.width : viewportSize.height * vAspect
+        let rH = vAspect > bAspect ? viewportSize.width / vAspect : viewportSize.height
+
+        let effW = max(1, rW * max(1.0, zoomScale))
+        let effH = max(1, rH * max(1.0, zoomScale))
+        let gain: CGFloat = 1.35
+        let nx = min(1, max(0, current.x + (delta.width * gain) / effW))
+        let ny = min(1, max(0, current.y + (delta.height * gain) / effH))
+        return CGPoint(x: nx, y: ny)
+    }
+}
 
 struct SessionView: View {
     @Bindable var store: AppStore
+    @Environment(\.vero) private var vero
 
     @State private var touchMode: TouchControlMode = .trackpad
     @State private var quality: SessionQuality = .balanced
@@ -24,11 +52,16 @@ struct SessionView: View {
     @State private var dismissedAxWarning = false
     @State private var snapshotProxy = VideoSnapshotProxy()
     @State private var toastMessage: String?
+    @State private var kbTrackpadLastPoint: CGPoint?
+    @State private var kbTrackpadDidMove = false
+    @State private var kbTrackpadActive = false
     @FocusState private var keyboardFocused: Bool
 
     private static let kbSentinel = "\u{200B}"
+    private let hapticLight = UIImpactFeedbackGenerator(style: .light)
 
     @State private var logoLit: Bool = false
+    private var l10n: L10n { L10n(lang: store.language) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -103,8 +136,7 @@ struct SessionView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
-                            .background(.ultraThinMaterial, in: Capsule())
-                            .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                            .vdLiquidGlass(in: Capsule())
                             .padding(.top, 12)
                         Spacer()
                     }
@@ -123,6 +155,7 @@ struct SessionView: View {
             }
         }
         .background(Color.black.ignoresSafeArea())
+        .preferredColorScheme(.dark)
         .statusBarHidden(true)
         .sheet(isPresented: $showHealthSheet) {
             HealthSheetView(
@@ -185,6 +218,40 @@ struct SessionView: View {
         restoreAutoZoomIfNeeded()
     }
 
+    private func keepCursorVisibleInViewport(_ cursor: CGPoint, in size: CGSize) {
+        guard zoomScale > 1.05, size.width > 10, size.height > 10 else { return }
+        let vw = videoSize.width > 0 ? videoSize.width : size.width
+        let vh = videoSize.height > 0 ? videoSize.height : size.height
+        let vAspect = vw / vh
+        let bAspect = size.width / size.height
+        let rW = vAspect > bAspect ? size.width : size.height * vAspect
+        let rH = vAspect > bAspect ? size.width / vAspect : size.height
+        let baseRect = CGRect(x: (size.width - rW) / 2, y: (size.height - rH) / 2, width: rW, height: rH)
+        let cx = size.width / 2
+        let cy = size.height / 2
+        let screenX = (baseRect.minX + cursor.x * rW - cx) * zoomScale + cx + panOffset.width
+        let screenY = (baseRect.minY + cursor.y * rH - cy) * zoomScale + cy + panOffset.height
+        let marginX = size.width * 0.14
+        let marginY = size.height * 0.14
+        var nextPan = panOffset
+        if screenX < marginX {
+            nextPan.width += (marginX - screenX)
+        } else if screenX > size.width - marginX {
+            nextPan.width -= (screenX - (size.width - marginX))
+        }
+        if screenY < marginY {
+            nextPan.height += (marginY - screenY)
+        } else if screenY > size.height - marginY {
+            nextPan.height -= (screenY - (size.height - marginY))
+        }
+        panOffset = RemoteTouchSurface.clampedPanOffset(
+            nextPan,
+            scale: zoomScale,
+            baseVideoRect: baseRect,
+            in: CGRect(origin: .zero, size: size)
+        )
+    }
+
     private func applyAutoZoomToCursor(in size: CGSize, animated: Bool) {
         guard size.width > 10, size.height > 10 else { return }
         let targetZoom = min(RemoteTouchSurface.maxZoomScale, max(zoomScale, 2.6))
@@ -241,7 +308,7 @@ struct SessionView: View {
         HStack(spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.orange)
+                .foregroundStyle(vero.warn)
             Text("Accessibilità macOS disattivata sul Mac: abilita VeroDesk Host in Impostazioni → Privacy → Accessibilità per cliccare.")
                 .font(.caption2)
                 .foregroundStyle(.white)
@@ -259,14 +326,14 @@ struct SessionView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(Color.orange.opacity(0.2))
+        .background(vero.warn.opacity(0.18))
     }
 
     private var dockedTopBar: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Circle()
-                    .fill(Color.green)
+                    .fill(store.rtc.isAutoReconnecting ? vero.warn : vero.ok)
                     .frame(width: 7, height: 7)
                 Text(store.rtc.hostName)
                     .font(.caption.weight(.semibold))
@@ -288,188 +355,190 @@ struct SessionView: View {
                         .fixedSize(horizontal: true, vertical: false)
                 }
             }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 36)
+            .vdLiquidGlass(in: Capsule())
             .layoutPriority(0)
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 6) {
-                if zoomScale > 1.05 {
-                    Button {
-                        withAnimation(.snappy) {
-                            zoomScale = 1.0
-                            panOffset = .zero
-                        }
-                    } label: {
-                        Text("\(String(format: "%.1f×", zoomScale))")
-                            .font(.caption2.weight(.semibold))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: 38)
-                            .background(Color.white.opacity(0.16), in: Capsule())
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-
-                if !store.rtc.viewOnly {
-                    Button {
-                        touchMode = (touchMode == .trackpad) ? .direct : .trackpad
-                    } label: {
-                        Image(systemName: touchMode.iconName)
-                            .symbolRenderingMode(.hierarchical)
-                            .font(.subheadline.weight(.semibold))
-                            .frame(width: 38, height: 38)
-                            .background(Color.white.opacity(0.14), in: Capsule())
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Modalità \(touchMode.label)")
-
-                    Button {
-                        if showKeyboardBar {
-                            closeKeyboard()
-                        } else {
-                            openKeyboard(autoDetected: false)
-                        }
-                    } label: {
-                        Image(systemName: "keyboard")
-                            .symbolRenderingMode(.hierarchical)
-                            .font(.subheadline.weight(.semibold))
-                            .frame(width: 38, height: 38)
-                            .background((showKeyboardBar ? Color.accentColor : Color.white.opacity(0.14)), in: Capsule())
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Tastiera remota")
-                }
-
-                Button {
-                    showHealthSheet = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Circle()
-                            .fill(healthColor)
-                            .frame(width: 7, height: 7)
-                        if let h = store.rtc.health {
-                            Text("\(Int(h.cpuPercent.rounded()))%")
-                                .font(.system(.caption2, design: .monospaced))
+            VDGlassGroup(spacing: 6) {
+                HStack(spacing: 6) {
+                    if zoomScale > 1.05 {
+                        Button {
+                            withAnimation(.snappy) {
+                                zoomScale = 1.0
+                                panOffset = .zero
+                            }
+                        } label: {
+                            Text("\(String(format: "%.1f×", zoomScale))")
+                                .font(.caption2.weight(.semibold))
                                 .monospacedDigit()
                                 .lineLimit(1)
                                 .fixedSize(horizontal: true, vertical: false)
-                        } else {
-                            Image(systemName: "cpu")
-                                .font(.caption2)
+                                .padding(.horizontal, 10)
+                                .frame(minHeight: 36)
+                                .vdLiquidGlass(in: Capsule(), interactive: true)
+                                .contentShape(Capsule())
                         }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 9)
-                    .frame(minHeight: 38)
-                    .background(Color.white.opacity(0.14), in: Capsule())
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Salute PC remoto")
 
-                Menu {
-                    if store.rtc.monitors.count > 1 {
-                        Section("Monitor del PC") {
-                            ForEach(store.rtc.monitors) { m in
-                                Button {
-                                    store.rtc.selectMonitor(m.index)
-                                    showToast("Passaggio a \(m.name)")
-                                } label: {
-                                    Label(m.label, systemImage: store.rtc.activeMonitor == m.index ? "checkmark" : "display")
+                    if !store.rtc.viewOnly {
+                        Button {
+                            touchMode = (touchMode == .trackpad) ? .direct : .trackpad
+                        } label: {
+                            Image(systemName: touchMode.iconName)
+                                .symbolRenderingMode(.hierarchical)
+                                .font(.subheadline.weight(.semibold))
+                                .frame(width: 36, height: 36)
+                                .vdLiquidGlass(in: Circle(), interactive: true)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Modalità \(touchMode.label)")
+
+                        Button {
+                            if showKeyboardBar {
+                                closeKeyboard()
+                            } else {
+                                openKeyboard(autoDetected: false)
+                            }
+                        } label: {
+                            Image(systemName: "keyboard")
+                                .symbolRenderingMode(.hierarchical)
+                                .font(.subheadline.weight(.semibold))
+                                .frame(width: 36, height: 36)
+                                .vdLiquidGlass(in: Circle(), interactive: true, tint: showKeyboardBar ? vero.azione : nil)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Tastiera remota")
+                    }
+
+                    Button {
+                        showHealthSheet = true
+                    } label: {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(healthColor)
+                                .frame(width: 7, height: 7)
+                            if let h = store.rtc.health {
+                                Text("\(Int(h.cpuPercent.rounded()))%")
+                                    .font(.system(.caption2, design: .monospaced))
+                                    .monospacedDigit()
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            } else {
+                                Image(systemName: "cpu")
+                                    .font(.caption2)
+                            }
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(minHeight: 36)
+                        .vdLiquidGlass(in: Capsule(), interactive: true)
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Salute PC remoto")
+
+                    Menu {
+                        if store.rtc.monitors.count > 1 {
+                            Section("Monitor del PC") {
+                                ForEach(store.rtc.monitors) { m in
+                                    Button {
+                                        store.rtc.selectMonitor(m.index)
+                                        showToast("Passaggio a \(m.name)")
+                                    } label: {
+                                        Label(m.label, systemImage: store.rtc.activeMonitor == m.index ? "checkmark" : "display")
+                                    }
                                 }
                             }
                         }
-                    }
-                    ForEach(SessionQuality.allCases) { q in
-                        Button {
-                            quality = q
-                            store.rtc.setQuality(q)
-                        } label: {
-                            Label(q.label, systemImage: quality == q ? "checkmark" : "")
+                        ForEach(SessionQuality.allCases) { q in
+                            Button {
+                                quality = q
+                                store.rtc.setQuality(q)
+                            } label: {
+                                Label(q.label, systemImage: quality == q ? "checkmark" : "")
+                            }
                         }
-                    }
-                    Divider()
-                    Button {
-                        if let img = snapshotProxy.captureImage() {
-                            UIPasteboard.general.image = img
-                            showToast("Screenshot copiato negli appunti")
-                        } else {
-                            showToast("Attendi il video prima di scattare lo screenshot")
+                        Divider()
+                        Button {
+                            if let img = snapshotProxy.captureImage() {
+                                UIPasteboard.general.image = img
+                                showToast("Screenshot copiato negli appunti")
+                            } else {
+                                showToast("Attendi il video prima di scattare lo screenshot")
+                            }
+                        } label: {
+                            Label("Screenshot negli appunti", systemImage: "camera.viewfinder")
+                        }
+                        if !store.rtc.viewOnly {
+                            Button {
+                                let next = !store.rtc.privacyScreenActive
+                                store.rtc.setPrivacyScreen(next)
+                                showToast(next ? "Schermo privacy attivato" : "Schermo privacy disattivato")
+                            } label: {
+                                Label(
+                                    store.rtc.privacyScreenActive ? "Disattiva schermo privacy" : "Attiva schermo privacy",
+                                    systemImage: store.rtc.privacyScreenActive ? "eye" : "eye.slash"
+                                )
+                            }
+                            Button {
+                                store.rtc.sendSystemAction(.displayOff)
+                                showToast("Monitor remoto in standby DPMS")
+                            } label: {
+                                Label("Spegni monitor remoto", systemImage: "display.trianglebadge.exclamationmark")
+                            }
+                        }
+                        Divider()
+                        Button {
+                            if let clip = UIPasteboard.general.string, !clip.isEmpty {
+                                store.rtc.sendClipboard(clip)
+                                showToast("Appunti inviati al PC remoto")
+                            }
+                        } label: {
+                            Label("Invia appunti iPhone al PC", systemImage: "doc.on.clipboard")
                         }
                     } label: {
-                        Label("Screenshot negli appunti", systemImage: "camera.viewfinder")
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(width: 36, height: 36)
+                            .vdLiquidGlass(in: Circle(), interactive: true)
+                            .contentShape(Circle())
                     }
-                    if !store.rtc.viewOnly {
-                        Button {
-                            let next = !store.rtc.privacyScreenActive
-                            store.rtc.setPrivacyScreen(next)
-                            showToast(next ? "Schermo privacy attivato" : "Schermo privacy disattivato")
-                        } label: {
-                            Label(
-                                store.rtc.privacyScreenActive ? "Disattiva schermo privacy" : "Attiva schermo privacy",
-                                systemImage: store.rtc.privacyScreenActive ? "eye" : "eye.slash"
-                            )
-                        }
-                        Button {
-                            store.rtc.sendSystemAction(.displayOff)
-                            showToast("Monitor remoto in standby DPMS")
-                        } label: {
-                            Label("Spegni monitor remoto", systemImage: "display.trianglebadge.exclamationmark")
-                        }
-                    }
-                    Divider()
-                    Button {
-                        if let clip = UIPasteboard.general.string, !clip.isEmpty {
-                            store.rtc.sendClipboard(clip)
-                            showToast("Appunti inviati al PC remoto")
-                        }
-                    } label: {
-                        Label("Invia appunti iPhone al PC", systemImage: "doc.on.clipboard")
-                    }
-                } label: {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(width: 38, height: 38)
-                        .background(Color.white.opacity(0.14), in: Capsule())
-                        .contentShape(Rectangle())
-                }
-                .accessibilityLabel("Qualità e appunti")
+                    .accessibilityLabel("Qualità e appunti")
 
-                Button {
-                    store.rtc.disconnect(emitSummary: true)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(Color.red.opacity(0.95))
-                        .frame(width: 38, height: 38)
-                        .background(Color.red.opacity(0.26), in: Capsule())
-                        .contentShape(Rectangle())
+                    Button {
+                        store.rtc.disconnect(emitSummary: true, userInitiated: true)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .vdLiquidGlass(in: Circle(), interactive: true, tint: vero.alarm)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Disconnetti")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Disconnetti")
             }
             .fixedSize(horizontal: true, vertical: false)
             .layoutPriority(1)
             .foregroundStyle(.white)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.vertical, 8)
         .frame(minHeight: 52)
-        .background(Color(.secondarySystemBackground).ignoresSafeArea(edges: .top))
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.white.opacity(0.12)).frame(height: 1)
-        }
+        .background(Color.black.ignoresSafeArea(edges: .top))
     }
 
     private var healthColor: Color {
         switch store.rtc.health?.status {
-        case "critical": return .red
-        case "warn": return .orange
-        default: return .green
+        case "critical": return vero.alarm
+        case "warn": return vero.warn
+        default: return vero.ok
         }
     }
 
@@ -556,18 +625,20 @@ struct SessionView: View {
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
 
-                if store.rtc.showStallRetry || store.rtc.isPendingConsent {
-                    HStack(spacing: 10) {
-                        if store.rtc.showStallRetry {
-                            Button("Riprova") {
-                                store.rtc.retry()
+                if store.rtc.showStallRetry || store.rtc.isPendingConsent || store.rtc.isAutoReconnecting {
+                    VDGlassGroup(spacing: 10) {
+                        HStack(spacing: 10) {
+                            if store.rtc.showStallRetry {
+                                Button("Riprova") {
+                                    store.rtc.retry()
+                                }
+                                .vdGlassProminentAction(.regular)
                             }
-                            .buttonStyle(.borderedProminent)
+                            Button("Annulla") {
+                                store.rtc.disconnect(emitSummary: false, userInitiated: true)
+                            }
+                            .vdGlassSecondaryAction(.regular)
                         }
-                        Button("Annulla") {
-                            store.rtc.disconnect(emitSummary: false)
-                        }
-                        .buttonStyle(.bordered)
                     }
                     .padding(.top, 4)
                 }
@@ -576,41 +647,111 @@ struct SessionView: View {
         }
     }
 
+    /// Fascia trackpad dedicata nella toolbar sopra la tastiera iOS: scorri col pollice per muovere il cursore, tocca per clic sinistro.
+    private var keyboardTrackpadStrip: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "hand.point.up.left.and.text")
+                .symbolRenderingMode(.hierarchical)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(kbTrackpadActive ? vero.azione : .secondary)
+            Text(l10n.t("trackpad_bar_hint"))
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(kbTrackpadActive ? .white : .secondary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Image(systemName: "line.3.horizontal")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.tertiary)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 32)
+        .frame(maxWidth: .infinity)
+        .vdLiquidGlass(in: Capsule(), interactive: true, tint: kbTrackpadActive ? vero.azione : nil)
+        .contentShape(Capsule())
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                .onChanged { value in
+                    if !kbTrackpadActive {
+                        kbTrackpadActive = true
+                        isPointerActive = true
+                    }
+                    if let prev = kbTrackpadLastPoint {
+                        let dx = value.location.x - prev.x
+                        let dy = value.location.y - prev.y
+                        if hypot(value.translation.width, value.translation.height) >= 4 {
+                            kbTrackpadDidMove = true
+                        }
+                        if kbTrackpadDidMove {
+                            let next = KeyboardTrackpadMath.applyDelta(
+                                current: cursorNormalized,
+                                delta: CGSize(width: dx, height: dy),
+                                viewportSize: viewportSize,
+                                videoSize: videoSize,
+                                zoomScale: zoomScale
+                            )
+                            cursorNormalized = next
+                            store.rtc.sendMouseMove(nx: next.x, ny: next.y)
+                            keepCursorVisibleInViewport(next, in: viewportSize)
+                        }
+                    }
+                    kbTrackpadLastPoint = value.location
+                }
+                .onEnded { _ in
+                    if !kbTrackpadDidMove {
+                        hapticLight.impactOccurred()
+                        clickPulseCounter &+= 1
+                        store.rtc.sendMouseMove(nx: cursorNormalized.x, ny: cursorNormalized.y)
+                        store.rtc.sendMouseClick(nx: cursorNormalized.x, ny: cursorNormalized.y, button: 0)
+                    }
+                    kbTrackpadLastPoint = nil
+                    kbTrackpadDidMove = false
+                    kbTrackpadActive = false
+                }
+        )
+        .padding(.horizontal, 12)
+    }
+
     private var mobileKeyboardToolbar: some View {
         VStack(spacing: 8) {
+            keyboardTrackpadStrip
+
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    let isMacHost = store.rtc.remoteOS == "darwin"
-                    let mod = store.rtc.primaryShortcutModifier
-                    specialKey("Esc", codes: ["Escape"])
-                    specialKey("Tab", codes: ["Tab"])
-                    specialKey("Invio", codes: ["Enter"])
-                    specialKey("⌫", codes: ["Backspace"])
-                    Button {
-                        store.rtc.sendKeyCombo([mod, "KeyC"])
-                        Task { @MainActor in
-                            try? await Task.sleep(for: .milliseconds(140))
-                            store.rtc.requestRemoteClipboard()
+                VDGlassGroup(spacing: 6) {
+                    HStack(spacing: 6) {
+                        let isMacHost = store.rtc.remoteOS == "darwin"
+                        let mod = store.rtc.primaryShortcutModifier
+                        specialKey("Esc", codes: ["Escape"])
+                        specialKey("Tab", codes: ["Tab"])
+                        specialKey("Invio", codes: ["Enter"])
+                        specialKey("⌫", codes: ["Backspace"])
+                        Button {
+                            store.rtc.sendKeyCombo([mod, "KeyC"])
+                            Task { @MainActor in
+                                try? await Task.sleep(for: .milliseconds(140))
+                                store.rtc.requestRemoteClipboard()
+                            }
+                        } label: {
+                            specialKeyLabel(isMacHost ? "⌘C" : "Ctrl+C")
                         }
-                    } label: {
-                        specialKeyLabel(isMacHost ? "⌘C" : "Ctrl+C")
-                    }
-                    Button {
-                        if store.rtc.pasteFromiPhoneOrRemote() {
-                            showToast("Incollato da iPhone")
+                        .buttonStyle(.plain)
+                        Button {
+                            if store.rtc.pasteFromiPhoneOrRemote() {
+                                showToast("Incollato da iPhone")
+                            }
+                        } label: {
+                            specialKeyLabel(isMacHost ? "⌘V" : "Ctrl+V")
                         }
-                    } label: {
-                        specialKeyLabel(isMacHost ? "⌘V" : "Ctrl+V")
+                        .buttonStyle(.plain)
+                        specialKey(isMacHost ? "⌘Z" : "Ctrl+Z", codes: [mod, "KeyZ"])
+                        specialKey("Alt+Tab", codes: ["AltLeft", "Tab"])
+                        specialKey("↑", codes: ["ArrowUp"])
+                        specialKey("↓", codes: ["ArrowDown"])
+                        specialKey("←", codes: ["ArrowLeft"])
+                        specialKey("→", codes: ["ArrowRight"])
+                        specialKey("Win/⌘", codes: ["MetaLeft"])
                     }
-                    specialKey(isMacHost ? "⌘Z" : "Ctrl+Z", codes: [mod, "KeyZ"])
-                    specialKey("Alt+Tab", codes: ["AltLeft", "Tab"])
-                    specialKey("↑", codes: ["ArrowUp"])
-                    specialKey("↓", codes: ["ArrowDown"])
-                    specialKey("←", codes: ["ArrowLeft"])
-                    specialKey("→", codes: ["ArrowRight"])
-                    specialKey("Win/⌘", codes: ["MetaLeft"])
+                    .padding(.horizontal, 12)
                 }
-                .padding(.horizontal, 12)
             }
 
             HStack(spacing: 8) {
@@ -621,7 +762,7 @@ struct SessionView: View {
                     .submitLabel(.return)
                     .padding(.horizontal, 12)
                     .frame(height: 36)
-                    .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .vdLiquidGlass(in: Capsule())
                     .onAppear {
                         Task { @MainActor in
                             try? await Task.sleep(for: .milliseconds(60))
@@ -670,16 +811,12 @@ struct SessionView: View {
                     closeKeyboard()
                 }
                 .font(.footnote.weight(.semibold))
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .vdGlassSecondaryAction(.small)
             }
             .padding(.horizontal, 12)
         }
         .padding(.vertical, 8)
-        .background(Color(.secondarySystemBackground))
-        .overlay(alignment: .top) {
-            Rectangle().fill(Color.white.opacity(0.1)).frame(height: 1)
-        }
+        .background(vero.s1.opacity(0.92))
     }
 
     private func specialKeyLabel(_ title: String) -> some View {
@@ -688,7 +825,7 @@ struct SessionView: View {
             .foregroundStyle(.white)
             .padding(.horizontal, 10)
             .frame(height: 30)
-            .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .vdLiquidGlass(in: Capsule(), interactive: true)
     }
 
     private func specialKey(_ title: String, codes: [String]) -> some View {
@@ -704,6 +841,7 @@ struct SessionView: View {
         } label: {
             specialKeyLabel(title)
         }
+        .buttonStyle(.plain)
     }
 }
 

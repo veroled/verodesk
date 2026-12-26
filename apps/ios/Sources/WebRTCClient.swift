@@ -10,6 +10,22 @@ private struct SendableJSON: @unchecked Sendable {
     let dict: [String: Any]
 }
 
+enum AutoReconnectPolicy {
+    static let maxAttempts = 3
+    static let backoffSeconds: [Double] = [1.0, 2.5, 4.0]
+
+    static func nextDelay(
+        attempt: Int,
+        userDisconnected: Bool,
+        hadActiveSession: Bool,
+        isAuthFailure: Bool
+    ) -> Double? {
+        guard !userDisconnected, hadActiveSession, !isAuthFailure else { return nil }
+        guard attempt >= 0, attempt < maxAttempts else { return nil }
+        return backoffSeconds[min(attempt, backoffSeconds.count - 1)]
+    }
+}
+
 enum RemotePasteDecision: Equatable, Sendable {
     /// Gli appunti iPhone sono cambiati dall'ultima sincronizzazione col PC: invia il testo e incolla.
     case syncAndPaste(String)
@@ -41,6 +57,8 @@ final class WebRTCClient: NSObject {
     var isConnected = false
     var isWaitingForFirstFrame = true
     var isPendingConsent = false
+    var isAutoReconnecting = false
+    var autoReconnectAttempt = 0
     var hostAccessibilityMissing = false
     var currentStep: ConnectionStep = .signal
     var overlayTitle = "Crittografia end-to-end in corso"
@@ -68,6 +86,7 @@ final class WebRTCClient: NSObject {
     var onSessionSummary: ((SessionSummaryData) -> Void)?
     var onConnectionError: ((String) -> Void)?
     var onRemoteTextInputChanged: ((Bool) -> Void)?
+    var onUserDisconnect: (() -> Void)?
 
     private static let factory: RTCPeerConnectionFactory = {
         RTCInitializeSSL()
@@ -86,6 +105,8 @@ final class WebRTCClient: NSObject {
     private var hasRemoteDescription = false
     private var pendingRemoteCandidates: [RTCIceCandidate] = []
     private var disconnectGraceTask: Task<Void, Never>?
+    private var autoReconnectTask: Task<Void, Never>?
+    private var userInitiatedDisconnect = false
 
     private var activePin = ""
     private var requesterName = "VeroDesk iOS"
@@ -102,12 +123,15 @@ final class WebRTCClient: NSObject {
     }
 
     func connect(code: String, pin: String, requesterName: String, signalingURL: String = "wss://desk.verotek.io/ws") {
-        disconnect(emitSummary: false)
+        teardownTransportOnly()
         guard let normalized = VeroCodeFormatter.normalize(code) else {
             onConnectionError?("Inserisci un ID VeroDesk valido a 9 cifre.")
             return
         }
 
+        self.userInitiatedDisconnect = false
+        self.isAutoReconnecting = false
+        self.autoReconnectAttempt = 0
         self.activeCode = normalized
         self.activePin = pin
         self.requesterName = requesterName.isEmpty ? "VeroDesk iOS" : requesterName
@@ -139,6 +163,10 @@ final class WebRTCClient: NSObject {
         self.overlayTitle = "Connessione al segnale P2P"
         self.overlaySubtitle = "Ricerca dispositivo \(VeroCodeFormatter.format(normalized))..."
 
+        openSignalingSocket(normalized: normalized, signalingURL: signalingURL)
+    }
+
+    private func openSignalingSocket(normalized: String, signalingURL: String) {
         guard let url = URL(string: "\(signalingURL)?code=\(normalized)&role=viewer") else {
             failAndClose("URL di signaling non valido.", codice: "signaling-interrotto")
             return
@@ -154,20 +182,7 @@ final class WebRTCClient: NSObject {
         }
     }
 
-    func retry() {
-        guard !activeCode.isEmpty else { return }
-        connect(code: activeCode, pin: activePin, requesterName: requesterName, signalingURL: signalingBaseURL)
-    }
-
-    func disconnect(emitSummary: Bool) {
-        let hadSession = sessionStartDate != nil
-        let summary: SessionSummaryData? = (emitSummary && hadSession) ? SessionSummaryData(
-            hostName: hostName,
-            code: activeCode,
-            durationSec: max(0, Int(Date().timeIntervalSince(sessionStartDate ?? Date()))),
-            avgRttMs: rttSamples.isEmpty ? nil : rttSamples.reduce(0, +) / rttSamples.count
-        ) : nil
-
+    private func teardownTransportOnly() {
         stallTask?.cancel()
         stallTask = nil
         mouseFlushTask?.cancel()
@@ -175,6 +190,8 @@ final class WebRTCClient: NSObject {
         pendingMouseMove = nil
         disconnectGraceTask?.cancel()
         disconnectGraceTask = nil
+        autoReconnectTask?.cancel()
+        autoReconnectTask = nil
         statsTask?.cancel()
         statsTask = nil
         wsReceiveTask?.cancel()
@@ -195,6 +212,72 @@ final class WebRTCClient: NSObject {
         hasRemoteDescription = false
         pendingRemoteCandidates = []
         videoTrack = nil
+    }
+
+    func retry() {
+        guard !activeCode.isEmpty else { return }
+        connect(code: activeCode, pin: activePin, requesterName: requesterName, signalingURL: signalingBaseURL)
+    }
+
+    /// Chiamato quando l'app torna in primo piano (es. dopo aver copiato testo da WhatsApp/Safari):
+    /// se la sessione era attiva ma il trasporto si e' interrotto in background, riaggancia subito.
+    func reconnectIfNeededAfterForeground() {
+        guard isConnected, !userInitiatedDisconnect, !isPendingConsent, !isAutoReconnecting else { return }
+        let ice = peerConnection?.iceConnectionState
+        let wsDead = wsTask == nil || wsTask?.state != .running
+        let p2pBroken = peerConnection == nil || ice == .disconnected || ice == .failed || ice == .closed
+        if (sessionStartDate != nil && p2pBroken) || (wsDead && p2pBroken) {
+            triggerAutoReconnect(reason: "Ritorno in primo piano")
+        }
+    }
+
+    private func triggerAutoReconnect(reason: String, isAuthFailure: Bool = false) -> Bool {
+        let hadActive = sessionStartDate != nil
+        guard let delay = AutoReconnectPolicy.nextDelay(
+            attempt: autoReconnectAttempt,
+            userDisconnected: userInitiatedDisconnect,
+            hadActiveSession: hadActive,
+            isAuthFailure: isAuthFailure
+        ) else {
+            return false
+        }
+        guard !activeCode.isEmpty else { return false }
+
+        autoReconnectAttempt += 1
+        let attemptNum = autoReconnectAttempt
+        teardownTransportOnly()
+
+        isAutoReconnecting = true
+        isWaitingForFirstFrame = true
+        showStallRetry = false
+        currentStep = .signal
+        overlayTitle = "Riaggancio automatico (\(attemptNum)/\(AutoReconnectPolicy.maxAttempts))"
+        overlaySubtitle = "\(hostName) · \(reason)…"
+
+        let codeCopy = activeCode
+        let urlCopy = signalingBaseURL
+        autoReconnectTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(Int(delay * 1000)))
+            guard let self, !Task.isCancelled, self.isConnected, !self.userInitiatedDisconnect else { return }
+            self.openSignalingSocket(normalized: codeCopy, signalingURL: urlCopy)
+        }
+        return true
+    }
+
+    func disconnect(emitSummary: Bool, userInitiated: Bool = true) {
+        if userInitiated {
+            userInitiatedDisconnect = true
+            onUserDisconnect?()
+        }
+        let hadSession = sessionStartDate != nil
+        let summary: SessionSummaryData? = (emitSummary && hadSession) ? SessionSummaryData(
+            hostName: hostName,
+            code: activeCode,
+            durationSec: max(0, Int(Date().timeIntervalSince(sessionStartDate ?? Date()))),
+            avgRttMs: rttSamples.isEmpty ? nil : rttSamples.reduce(0, +) / rttSamples.count
+        ) : nil
+
+        teardownTransportOnly()
         eventsReport = nil
         isLoadingEvents = false
         lastActionMessage = nil
@@ -203,6 +286,8 @@ final class WebRTCClient: NSObject {
         isConnected = false
         isWaitingForFirstFrame = true
         isPendingConsent = false
+        isAutoReconnecting = false
+        autoReconnectAttempt = 0
         hostAccessibilityMissing = false
         showStallRetry = false
 
@@ -217,6 +302,8 @@ final class WebRTCClient: NSObject {
     func markFirstFrameRendered() {
         guard isWaitingForFirstFrame else { return }
         isWaitingForFirstFrame = false
+        isAutoReconnecting = false
+        autoReconnectAttempt = 0
         showStallRetry = false
         currentStep = .video
         stallTask?.cancel()
@@ -453,7 +540,9 @@ final class WebRTCClient: NSObject {
                 await handleSignalingText(text)
             } catch {
                 if !Task.isCancelled && isConnected {
-                    failAndClose("Connessione al server di signaling interrotta.", codice: "signaling-interrotto", errore: error)
+                    if !triggerAutoReconnect(reason: "Rete interrotta") {
+                        failAndClose("Connessione al server di signaling interrotta.", codice: "signaling-interrotto", errore: error)
+                    }
                 }
                 break
             }
@@ -491,7 +580,7 @@ final class WebRTCClient: NSObject {
 
         case "auth_fail":
             isPendingConsent = false
-            failAndClose((json["reason"] as? String) ?? "PIN non corretto o accesso rifiutato.")
+            failAndClose((json["reason"] as? String) ?? "PIN non corretto o accesso rifiutato.", isAuthFailure: true)
 
         case "auth_ok":
             isPendingConsent = false
@@ -689,14 +778,14 @@ final class WebRTCClient: NSObject {
     }
 
     /// Con `codice` la chiusura va anche al registro errori: mai `reason`, che può arrivare dall'host.
-    private func failAndClose(_ reason: String, codice: String? = nil, livello: Diagnostica.Livello = .errore, errore: Error? = nil) {
+    private func failAndClose(_ reason: String, codice: String? = nil, livello: Diagnostica.Livello = .errore, errore: Error? = nil, isAuthFailure: Bool = false) {
         if let codice {
             var d: [String: Diagnostica.Valore] = ["fase": .testo("\(currentStep)")]
             if let errore { d["codice_errore"] = .testo(Diagnostica.codiceErrore(errore)) }
             Diagnostica.segnala(livello, codice, d)
         }
         errorMessage = reason
-        disconnect(emitSummary: false)
+        disconnect(emitSummary: false, userInitiated: isAuthFailure)
         onConnectionError?(reason)
     }
 
@@ -768,13 +857,15 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
                 guard self.isConnected else { return }
                 self.disconnectGraceTask?.cancel()
                 self.disconnectGraceTask = Task { [weak self] in
-                    try? await Task.sleep(for: .seconds(6))
+                    try? await Task.sleep(for: .seconds(5))
                     guard let self, !Task.isCancelled, self.isConnected else { return }
                     let st = self.peerConnection?.iceConnectionState
                     if st == .disconnected || st == .failed || st == .closed {
                         if self.sessionStartDate != nil {
-                            Diagnostica.segnala(.errore, "collegamento-caduto")
-                            self.disconnect(emitSummary: true)
+                            if !self.triggerAutoReconnect(reason: "Cambio rete o segnale perso") {
+                                Diagnostica.segnala(.errore, "collegamento-caduto")
+                                self.disconnect(emitSummary: true, userInitiated: false)
+                            }
                         } else {
                             self.failAndClose("Connessione P2P interrotta.", codice: "p2p-non-riuscito")
                         }
@@ -785,8 +876,10 @@ extension WebRTCClient: RTCPeerConnectionDelegate {
                 self.disconnectGraceTask = nil
                 if self.isConnected {
                     if self.sessionStartDate != nil {
-                        Diagnostica.segnala(.errore, "collegamento-caduto")
-                        self.disconnect(emitSummary: true)
+                        if !self.triggerAutoReconnect(reason: "Canale P2P interrotto") {
+                            Diagnostica.segnala(.errore, "collegamento-caduto")
+                            self.disconnect(emitSummary: true, userInitiated: false)
+                        }
                     } else {
                         self.failAndClose("Connessione P2P non riuscita (NAT/Firewall).", codice: "p2p-non-riuscito")
                     }

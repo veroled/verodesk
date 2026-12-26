@@ -1,4 +1,5 @@
 import SwiftUI
+import VeroLEDUI
 
 @main
 struct VeroDeskApp: App {
@@ -7,7 +8,7 @@ struct VeroDeskApp: App {
     var body: some Scene {
         WindowGroup {
             RootContentView(store: store)
-                .preferredColorScheme(.dark)
+                .veroled(.sistema)
                 .environment(\.layoutDirection, store.language.layoutDirection)
                 .onOpenURL { url in
                     store.handleIncomingURL(url)
@@ -18,6 +19,7 @@ struct VeroDeskApp: App {
 
 struct RootContentView: View {
     @Bindable var store: AppStore
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         ZStack {
@@ -30,6 +32,11 @@ struct RootContentView: View {
             }
         }
         .animation(.snappy(duration: 0.25), value: store.rtc.isConnected)
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                store.handleAppBecameActive()
+            }
+        }
         .sheet(item: Binding(
             get: { store.activeSummary.map(SummarySheetItem.init) },
             set: { if $0 == nil { store.activeSummary = nil } }

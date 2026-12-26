@@ -20,6 +20,20 @@ private final class WebAuthPresentationContext: NSObject, ASWebAuthenticationPre
     }
 }
 
+enum StartupAutoConnect {
+    static func targetDevice(
+        devices: [VeroDevice],
+        preferredCode: String?,
+        alreadyAttempted: Bool,
+        userDisconnectedManually: Bool,
+        isConnected: Bool
+    ) -> VeroDevice? {
+        guard !alreadyAttempted, !userDisconnectedManually, !isConnected else { return nil }
+        guard let preferredCode, !preferredCode.isEmpty else { return nil }
+        return devices.first(where: { $0.code == preferredCode && $0.online })
+    }
+}
+
 @MainActor
 @Observable
 final class AppStore {
@@ -41,6 +55,11 @@ final class AppStore {
     var quickPin = ""
     var rememberQuickDevice = true
     var activeSummary: SessionSummaryData?
+    var autoConnectCode: String?
+
+    private static let autoConnectKey = "verodesk_autoconnect_code_v1"
+    private var didAttemptStartupAutoConnect = false
+    private var userDisconnectedManually = false
 
     let rtc = WebRTCClient()
 
@@ -50,6 +69,7 @@ final class AppStore {
         } else {
             language = AppLanguage.detectSystem()
         }
+        autoConnectCode = UserDefaults.standard.string(forKey: Self.autoConnectKey)
         sessionToken = KeychainStore.loadSessionToken()
         devices = KeychainStore.loadLocalDevices()
 
@@ -58,6 +78,47 @@ final class AppStore {
         }
         rtc.onConnectionError = { [weak self] msg in
             self?.showBanner(msg, isError: true)
+        }
+        rtc.onUserDisconnect = { [weak self] in
+            self?.userDisconnectedManually = true
+        }
+    }
+
+    func isAutoConnectEnabled(for device: VeroDevice) -> Bool {
+        autoConnectCode == device.code
+    }
+
+    func setAutoConnect(for code: String, enabled: Bool) {
+        let norm = VeroCodeFormatter.normalize(code) ?? code
+        if enabled {
+            autoConnectCode = norm
+            UserDefaults.standard.set(norm, forKey: Self.autoConnectKey)
+        } else if autoConnectCode == norm {
+            autoConnectCode = nil
+            UserDefaults.standard.removeObject(forKey: Self.autoConnectKey)
+        }
+    }
+
+    func tryStartupAutoConnect() {
+        guard let target = StartupAutoConnect.targetDevice(
+            devices: devices,
+            preferredCode: autoConnectCode,
+            alreadyAttempted: didAttemptStartupAutoConnect,
+            userDisconnectedManually: userDisconnectedManually,
+            isConnected: rtc.isConnected
+        ) else { return }
+        didAttemptStartupAutoConnect = true
+        connectToDevice(target)
+    }
+
+    func handleAppBecameActive() {
+        if rtc.isConnected {
+            rtc.reconnectIfNeededAfterForeground()
+        } else if !userDisconnectedManually, autoConnectCode != nil, !didAttemptStartupAutoConnect {
+            Task {
+                await refreshDevices()
+                tryStartupAutoConnect()
+            }
         }
     }
 
@@ -72,6 +133,7 @@ final class AppStore {
                 if let me = try await VeroDeskAPI.shared.fetchMe(token: token) {
                     self.user = me
                     await refreshDevices()
+                    tryStartupAutoConnect()
                     return
                 } else {
                     signOut()
@@ -81,6 +143,7 @@ final class AppStore {
             }
         }
         await refreshLocalOnlineStatus()
+        tryStartupAutoConnect()
     }
 
     func handleAppleSignIn(result: Result<ASAuthorization, Error>) async {
@@ -353,6 +416,9 @@ final class AppStore {
     }
 
     func deleteDevice(_ device: VeroDevice) async {
+        if autoConnectCode == device.code {
+            setAutoConnect(for: device.code, enabled: false)
+        }
         if let token = sessionToken, user != nil {
             try? await VeroDeskAPI.shared.deleteDevice(token: token, id: device.id)
             await refreshDevices()
@@ -364,6 +430,7 @@ final class AppStore {
     }
 
     func connectToDevice(_ device: VeroDevice) {
+        userDisconnectedManually = false
         activeSummary = nil
         quickCode = device.formattedCode
         quickPin = device.pin
@@ -379,6 +446,7 @@ final class AppStore {
             showBanner("Inserisci un codice VeroDesk valido a 9 cifre.", isError: true)
             return
         }
+        userDisconnectedManually = false
         activeSummary = nil
         if rememberQuickDevice {
             let name = "PC \(VeroCodeFormatter.format(norm))"

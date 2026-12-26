@@ -311,5 +311,29 @@ struct L10n: Sendable {
             .zh: "提示：技术人员可通过任意浏览器访问 desk.verotek.io 连接（包括 Android、Mac 或 Windows 上的 Chrome）。",
             .ar: "معلومة: يمكن للفني الاتصال من أي متصفح عبر desk.verotek.io (بما في ذلك Chrome على Android أو Mac أو Windows).",
         ],
+        "auto_connect": [
+            .it: "Auto-aggancio all'apertura",
+            .en: "Auto-connect on launch",
+            .zh: "打开时自动连接",
+            .ar: "اتصال تلقائي عند الفتح",
+        ],
+        "auto_connect_desc": [
+            .it: "Se questo PC è online quando apri VeroDesk, si connette subito senza toccare nulla.",
+            .en: "If this computer is online when you open VeroDesk, it connects automatically.",
+            .zh: "打开 VeroDesk 时如果此电脑在线，将自动连接。",
+            .ar: "إذا كان هذا الكمبيوتر متصلًا عند فتح VeroDesk، يتم الاتصال تلقائيًا.",
+        ],
+        "auto_badge": [
+            .it: "Auto-aggancio",
+            .en: "Auto",
+            .zh: "自动连接",
+            .ar: "تلقائي",
+        ],
+        "trackpad_bar_hint": [
+            .it: "Scorri qui per il cursore · Tocca per clic",
+            .en: "Slide here to move cursor · Tap to click",
+            .zh: "在此滑动移动光标 · 轻点左键",
+            .ar: "مرّر هنا لتحريك المؤشر · انقر للضغط",
+        ],
     ]
 }
