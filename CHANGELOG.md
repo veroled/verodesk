@@ -1,7 +1,9 @@
 # VeroDesk — Note di aggiornamento (Changelog)
 
-## App iOS v1.1.2 (build 13, preparata, non pubblicata) — 19/12/2026
+## App iOS v1.1.2 (build 13, preparata) — 26/12/2026
 
+- **Incolla da iPhone con `Ctrl+V` / `⌘V` e campo testo:** premendo `Ctrl+V` (o `⌘V` verso Mac) nella barra tastiera, se su iPhone è stato copiato nuovo testo lo sincronizza e lo incolla subito sul PC remoto tramite `clipboard_paste` (senza sovrascrivere file/immagini copiati sul PC quando gli appunti iPhone non sono cambiati); anche l'incolla nativo iOS dentro il campo tastiera invia l'intero testo in un unico comando atomico. `Ctrl+C` richiede subito gli appunti del PC.
+- **Zoom massimo portato a `10×` (prima `4×`):** pinch-to-zoom fluido fino a 10× con pan preciso su tutti gli angoli anche su schermi 2560×1440 / 4K, e l'auto-zoom tastiera rispetta lo zoom già impostato dall'utente senza ridurlo.
 - **Registro errori `log.verotek.io`:** interruttore «Invia errori tecnici a VEROTEK» nella schermata iniziale, spento di partenza, in italiano, inglese, cinese e arabo. Solo codici: `signaling-interrotto`, `host-non-online`, `chiuso-dall-host`, `negoziazione-fallita`, `motore-non-avviato`, `p2p-non-riuscito`, `collegamento-caduto`, `video-non-arrivato`, `server-ice-non-disponibili`, `servizio-irraggiungibile`, `accesso-fallito`, `condivisione-schermo-interrotta`, `arresto`, `blocco`. Mai ID del PC, PIN, testo dell'errore o immagini.
 - Privacy manifest e informativa `desk.verotek.io/privacy/` aggiornati (l'informativa va pubblicata prima dell'app). Primi test dell'app in `apps/ios/Tests`.
 

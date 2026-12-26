@@ -10,6 +10,31 @@ private struct SendableJSON: @unchecked Sendable {
     let dict: [String: Any]
 }
 
+enum RemotePasteDecision: Equatable, Sendable {
+    /// Gli appunti iPhone sono cambiati dall'ultima sincronizzazione col PC: invia il testo e incolla.
+    case syncAndPaste(String)
+    /// Nessun nuovo testo copiato su iPhone: esegue solo Ctrl+V / Cmd+V sul PC (senza sovrascrivere file/immagini del PC).
+    case pasteRemoteOnly
+}
+
+enum RemoteClipboardSync {
+    static func decidePaste(
+        hasStrings: Bool,
+        currentChangeCount: Int,
+        lastSyncedChangeCount: Int?,
+        readString: () -> String?
+    ) -> RemotePasteDecision {
+        guard hasStrings else { return .pasteRemoteOnly }
+        if let last = lastSyncedChangeCount, last == currentChangeCount {
+            return .pasteRemoteOnly
+        }
+        if let text = readString(), !text.isEmpty {
+            return .syncAndPaste(text)
+        }
+        return .pasteRemoteOnly
+    }
+}
+
 @MainActor
 @Observable
 final class WebRTCClient: NSObject {
@@ -24,6 +49,7 @@ final class WebRTCClient: NSObject {
     var errorMessage: String?
 
     var hostName = "PC Remoto"
+    var remoteOS = ""
     var activeCode = ""
     var viewOnly = false
     var resolutionText = "--×--"
@@ -69,6 +95,11 @@ final class WebRTCClient: NSObject {
     private var lastMoveTime: TimeInterval = 0
     private var pendingMouseMove: (Double, Double)?
     private var mouseFlushTask: Task<Void, Never>?
+    private var lastSyncedPasteboardChangeCount: Int?
+
+    var primaryShortcutModifier: String {
+        remoteOS == "darwin" ? "MetaLeft" : "ControlLeft"
+    }
 
     func connect(code: String, pin: String, requesterName: String, signalingURL: String = "wss://desk.verotek.io/ws") {
         disconnect(emitSummary: false)
@@ -90,6 +121,8 @@ final class WebRTCClient: NSObject {
         self.privacyScreenActive = false
         self.monitors = []
         self.activeMonitor = 0
+        self.remoteOS = ""
+        self.lastSyncedPasteboardChangeCount = nil
         self.viewOnly = false
         self.rttSamples = []
         self.sessionStartDate = nil
@@ -215,7 +248,43 @@ final class WebRTCClient: NSObject {
 
     func sendClipboard(_ text: String) {
         guard !text.isEmpty else { return }
+        lastSyncedPasteboardChangeCount = UIPasteboard.general.changeCount
         sendControl(["type": "clipboard_set", "text": text])
+    }
+
+    func sendClipboardPaste(_ text: String) {
+        guard !viewOnly, !text.isEmpty else { return }
+        sendControl(["type": "clipboard_paste", "text": text])
+    }
+
+    func requestRemoteClipboard() {
+        guard !viewOnly else { return }
+        sendControl(["type": "clipboard_get"])
+    }
+
+    /// Incolla sul PC remoto: se su iPhone è stato copiato nuovo testo, lo sincronizza e lo incolla
+    /// atomicamente (`clipboard_paste`); altrimenti invia Ctrl+V (Windows) o Cmd+V (macOS) nativo.
+    /// Restituisce `true` se è stato incollato contenuto proveniente dagli appunti dell'iPhone.
+    @discardableResult
+    func pasteFromiPhoneOrRemote() -> Bool {
+        guard !viewOnly else { return false }
+        let pb = UIPasteboard.general
+        let currentCount = pb.changeCount
+        let decision = RemoteClipboardSync.decidePaste(
+            hasStrings: pb.hasStrings,
+            currentChangeCount: currentCount,
+            lastSyncedChangeCount: lastSyncedPasteboardChangeCount,
+            readString: { pb.string }
+        )
+        switch decision {
+        case .syncAndPaste(let text):
+            lastSyncedPasteboardChangeCount = pb.changeCount
+            sendClipboardPaste(text)
+            return true
+        case .pasteRemoteOnly:
+            sendKeyCombo([primaryShortcutModifier, "KeyV"])
+            return false
+        }
     }
 
     func requestEvents(filter: String = "crash", hours: Int = 72) {
@@ -427,6 +496,7 @@ final class WebRTCClient: NSObject {
         case "auth_ok":
             isPendingConsent = false
             hostName = (json["hostName"] as? String) ?? "PC Remoto"
+            remoteOS = ((json["os"] as? String) ?? "").lowercased()
             viewOnly = (json["mode"] as? String) == "view_only"
             hostAccessibilityMissing = (json["accessibilityMissing"] as? Bool) ?? false
             if let w = json["width"] as? Int, let h = json["height"] as? Int, w > 0, h > 0 {
@@ -836,8 +906,9 @@ extension WebRTCClient: RTCDataChannelDelegate {
                 self?.privacyScreenActive = enabled
             }
         } else if msgType == "clipboard_update", let text = raw["text"] as? String, !text.isEmpty {
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 UIPasteboard.general.string = text
+                self?.lastSyncedPasteboardChangeCount = UIPasteboard.general.changeCount
             }
         } else if msgType == "cursor_state", let textInput = raw["textInput"] as? Bool {
             Task { @MainActor [weak self] in

@@ -29,6 +29,7 @@
 		CDB8E9ED1D14F883473EB09C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DD54013A397407431DFC1434 /* Assets.xcassets */; };
 		D6719864C9D58B19A9C24934 /* Diagnostica.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07CBD239CE9679E6B6F84788 /* Diagnostica.swift */; };
 		DB699031190826885A30EA28 /* AppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACDBC6D1BF2369FAEC72BA63 /* AppStore.swift */; };
+		E737BB7974427816A19C2F7A /* SessionControlsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02379178781B796270AD34CD /* SessionControlsTests.swift */; };
 		FA1E3CA5C3788A61516549C2 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25A6CC1EA741AE8FBAC5B47C /* KeychainStore.swift */; };
 		FA90149C14F2A40A2E2154C8 /* HealthSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEDD0D10D32E354CD4DDE2B9 /* HealthSheetView.swift */; };
 		FC8D9FBCAC6DCB87AE9A3A05 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAFE47F7EB47078BB9D71AD2 /* HomeView.swift */; };
@@ -46,6 +47,7 @@
 
 /* Begin PBXFileReference section */
 		00601616B3A0CD16478A553E /* SampleHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SampleHandler.swift; sourceTree = "<group>"; };
+		02379178781B796270AD34CD /* SessionControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionControlsTests.swift; sourceTree = "<group>"; };
 		03954EBB55CFA2A9FF075828 /* ReplayKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ReplayKit.framework; path = System/Library/Frameworks/ReplayKit.framework; sourceTree = SDKROOT; };
 		07CBD239CE9679E6B6F84788 /* Diagnostica.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Diagnostica.swift; sourceTree = "<group>"; };
 		25A6CC1EA741AE8FBAC5B47C /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
@@ -107,6 +109,7 @@
 			isa = PBXGroup;
 			children = (
 				76FEA85692489498B35D143D /* DiagnosticaTests.swift */,
+				02379178781B796270AD34CD /* SessionControlsTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -294,6 +297,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3698F8544C99C6A4B96D015C /* DiagnosticaTests.swift in Sources */,
+				E737BB7974427816A19C2F7A /* SessionControlsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

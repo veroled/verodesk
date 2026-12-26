@@ -187,7 +187,7 @@ struct SessionView: View {
 
     private func applyAutoZoomToCursor(in size: CGSize, animated: Bool) {
         guard size.width > 10, size.height > 10 else { return }
-        let targetZoom = min(3.0, max(zoomScale, 2.35))
+        let targetZoom = min(RemoteTouchSurface.maxZoomScale, max(zoomScale, 2.6))
         let vw = videoSize.width > 0 ? videoSize.width : size.width
         let vh = videoSize.height > 0 ? videoSize.height : size.height
         let vAspect = vw / vh
@@ -580,13 +580,29 @@ struct SessionView: View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
+                    let isMacHost = store.rtc.remoteOS == "darwin"
+                    let mod = store.rtc.primaryShortcutModifier
                     specialKey("Esc", codes: ["Escape"])
                     specialKey("Tab", codes: ["Tab"])
                     specialKey("Invio", codes: ["Enter"])
                     specialKey("⌫", codes: ["Backspace"])
-                    specialKey("Ctrl+C", codes: ["ControlLeft", "KeyC"])
-                    specialKey("Ctrl+V", codes: ["ControlLeft", "KeyV"])
-                    specialKey("Ctrl+Z", codes: ["ControlLeft", "KeyZ"])
+                    Button {
+                        store.rtc.sendKeyCombo([mod, "KeyC"])
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(140))
+                            store.rtc.requestRemoteClipboard()
+                        }
+                    } label: {
+                        specialKeyLabel(isMacHost ? "⌘C" : "Ctrl+C")
+                    }
+                    Button {
+                        if store.rtc.pasteFromiPhoneOrRemote() {
+                            showToast("Incollato da iPhone")
+                        }
+                    } label: {
+                        specialKeyLabel(isMacHost ? "⌘V" : "Ctrl+V")
+                    }
+                    specialKey(isMacHost ? "⌘Z" : "Ctrl+Z", codes: [mod, "KeyZ"])
                     specialKey("Alt+Tab", codes: ["AltLeft", "Tab"])
                     specialKey("↑", codes: ["ArrowUp"])
                     specialKey("↓", codes: ["ArrowDown"])
@@ -625,8 +641,14 @@ struct SessionView: View {
                         let cleanOld = oldVal.replacingOccurrences(of: Self.kbSentinel, with: "")
                         let cleanNew = newVal.replacingOccurrences(of: Self.kbSentinel, with: "")
                         if cleanNew.count > cleanOld.count {
-                            let added = cleanNew.dropFirst(cleanOld.count)
-                            for ch in added {
+                            let added = String(cleanNew.dropFirst(cleanOld.count))
+                            if added.count > 1 {
+                                store.rtc.sendClipboardPaste(added)
+                                keyboardText = Self.kbSentinel
+                                showToast("Incollato sul PC")
+                                return
+                            }
+                            if let ch = added.first {
                                 store.rtc.sendTypedCharacter(ch)
                             }
                         } else if cleanNew.count < cleanOld.count {
@@ -660,6 +682,15 @@ struct SessionView: View {
         }
     }
 
+    private func specialKeyLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .frame(height: 30)
+            .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    }
+
     private func specialKey(_ title: String, codes: [String]) -> some View {
         Button {
             if codes.count == 1, let first = codes.first {
@@ -671,12 +702,7 @@ struct SessionView: View {
                 store.rtc.sendKeyCombo(codes)
             }
         } label: {
-            Text(title)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            specialKeyLabel(title)
         }
     }
 }

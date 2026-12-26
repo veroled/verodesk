@@ -16,7 +16,7 @@ final class VideoSnapshotProxy {
 }
 
 /// Rendering video hardware Metal (RTCMTLVideoView) incapsulato in contenitore clipsToBounds
-/// così il layer CAMetalLayer non può mai sbordare sopra la barra di controllo neanche a zoom 4×.
+/// così il layer CAMetalLayer non può mai sbordare sopra la barra di controllo neanche a zoom 10×.
 struct MetalVideoCanvas: UIViewRepresentable {
     let track: RTCVideoTrack?
     let snapshotProxy: VideoSnapshotProxy?
@@ -98,11 +98,29 @@ struct MetalVideoCanvas: UIViewRepresentable {
 }
 
 /// Overlay interattivo mobile Pro:
-/// - Pinch-to-zoom fino a 4× + pan simultaneo a 2 dita con clamping preciso sui bordi dello schermo zoomato
+/// - Pinch-to-zoom fino a 10× + pan simultaneo a 2 dita con clamping preciso sui bordi dello schermo zoomato
 /// - Auto-pan fluido della finestra zoomata quando il cursore mouse si avvicina ai bordi in modalità trackpad
 /// - In modalità tocco diretto con zoom attivo: 1 dito sposta la finestra, tap clicca esattamente sul pixel zoomato
 /// - Click destro a 2 dita, scroll a 2 dita (a zoom 1×), drag con pressione prolungata
 struct RemoteTouchSurface: UIViewRepresentable {
+    static let minZoomScale: CGFloat = 1.0
+    static let maxZoomScale: CGFloat = 10.0
+
+    static func clampedZoom(_ proposed: CGFloat) -> CGFloat {
+        min(maxZoomScale, max(minZoomScale, proposed))
+    }
+
+    static func clampedPanOffset(_ proposed: CGSize, scale: CGFloat, baseVideoRect base: CGRect, in bounds: CGRect) -> CGSize {
+        guard scale > 1.01, bounds.width > 0, bounds.height > 0 else { return .zero }
+        let scaledW = base.width * scale
+        let scaledH = base.height * scale
+        let maxX = max(0, (scaledW - bounds.width) / 2 + 24)
+        let maxY = max(0, (scaledH - bounds.height) / 2 + 24)
+        return CGSize(
+            width: min(maxX, max(-maxX, proposed.width)),
+            height: min(maxY, max(-maxY, proposed.height))
+        )
+    }
     let mode: TouchControlMode
     let videoSize: CGSize
     let viewOnly: Bool
@@ -268,16 +286,7 @@ struct RemoteTouchSurface: UIViewRepresentable {
         }
 
         private func clampPan(_ proposed: CGSize, scale: CGFloat, in bounds: CGRect) -> CGSize {
-            guard scale > 1.01, bounds.width > 0, bounds.height > 0 else { return .zero }
-            let base = baseVideoRect(in: bounds)
-            let scaledW = base.width * scale
-            let scaledH = base.height * scale
-            let maxX = max(0, (scaledW - bounds.width) / 2 + 24)
-            let maxY = max(0, (scaledH - bounds.height) / 2 + 24)
-            return CGSize(
-                width: min(maxX, max(-maxX, proposed.width)),
-                height: min(maxY, max(-maxY, proposed.height))
-            )
+            RemoteTouchSurface.clampedPanOffset(proposed, scale: scale, baseVideoRect: baseVideoRect(in: bounds), in: bounds)
         }
 
         /// Converte una posizione sullo schermo del telefono (tenendo conto di zoomScale + panOffset)
@@ -480,7 +489,7 @@ struct RemoteTouchSurface: UIViewRepresentable {
                 startZoom = parent.zoomScale
                 lastPinchScale = parent.zoomScale
             case .changed:
-                let nextScale = min(4.0, max(1.0, startZoom * g.scale))
+                let nextScale = RemoteTouchSurface.clampedZoom(startZoom * g.scale)
                 let ratio = nextScale / max(0.01, lastPinchScale)
                 lastPinchScale = nextScale
 
