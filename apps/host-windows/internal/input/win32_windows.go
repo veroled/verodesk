@@ -27,6 +27,7 @@ var (
 	procGetClipboardData           = user32.NewProc("GetClipboardData")
 	procIsClipboardFormatAvailable = user32.NewProc("IsClipboardFormatAvailable")
 	procGetCursorInfo              = user32.NewProc("GetCursorInfo")
+	procGetAsyncKeyState           = user32.NewProc("GetAsyncKeyState")
 	procLoadCursorW                = user32.NewProc("LoadCursorW")
 	procGetGUIThreadInfo           = user32.NewProc("GetGUIThreadInfo")
 	procCoInitializeEx             = ole32.NewProc("CoInitializeEx")
@@ -499,4 +500,39 @@ func WakeDisplay() {
 	procSendInput.Call(1, uintptr(unsafe.Pointer(&inPlus)), unsafe.Sizeof(inPlus))
 	procSendInput.Call(1, uintptr(unsafe.Pointer(&inMinus)), unsafe.Sizeof(inMinus))
 	time.Sleep(180 * time.Millisecond)
+}
+
+// ReleaseAllInput rilascia eventuali pulsanti del mouse o tasti modificatori rimasti premuti
+// alla chiusura/riconnessione della sessione, impedendo che Windows resti bloccato su un tasto DOWN.
+func ReleaseAllInput() {
+	type mouseCheck struct {
+		vk     uintptr
+		upFlag uint32
+	}
+	for _, mc := range []mouseCheck{
+		{0x01, mouseEventLeftUp},
+		{0x02, mouseEventRightUp},
+		{0x04, mouseEventMiddleUp},
+	} {
+		st, _, _ := procGetAsyncKeyState.Call(mc.vk)
+		if int16(st)&-32768 != 0 {
+			in := winInput{itype: inputMouse, mi: mouseInput{dwFlags: mc.upFlag}}
+			procSendInput.Call(1, uintptr(unsafe.Pointer(&in)), unsafe.Sizeof(in))
+		}
+	}
+	type modCheck struct {
+		vk   uintptr
+		code string
+	}
+	for _, k := range []modCheck{
+		{0xA0, "ShiftLeft"}, {0xA1, "ShiftRight"},
+		{0xA2, "ControlLeft"}, {0xA3, "ControlRight"},
+		{0xA4, "AltLeft"}, {0xA5, "AltRight"},
+		{0x5B, "MetaLeft"}, {0x5C, "MetaRight"},
+	} {
+		st, _, _ := procGetAsyncKeyState.Call(k.vk)
+		if int16(st)&-32768 != 0 {
+			SendKey(k.code, false)
+		}
+	}
 }

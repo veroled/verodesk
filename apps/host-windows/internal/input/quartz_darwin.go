@@ -385,3 +385,21 @@ func WakeDisplay() {
 		}()
 	}
 }
+
+// ReleaseAllInput rilascia eventuali tasti modificatori tracciati alla chiusura della sessione.
+func ReleaseAllInput() {
+	macMu.Lock()
+	var stuck []string
+	for code, down := range activeModMap {
+		if down {
+			stuck = append(stuck, code)
+			activeModMap[code] = false
+		}
+	}
+	macMu.Unlock()
+	for _, code := range stuck {
+		if kc, ok := LookupDarwinKey(code); ok {
+			C.vdPostKey(C.uint16_t(kc), 0, 0)
+		}
+	}
+}

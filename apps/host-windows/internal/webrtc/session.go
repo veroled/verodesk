@@ -1049,6 +1049,7 @@ func (a *HostAgent) resetPeerOnly() {
 	a.activeScreen = 0
 	a.sessMu.Unlock()
 	input.SetActiveMonitor(nil)
+	input.ReleaseAllInput()
 
 	if a.overlay != nil {
 		a.overlay.Stop()

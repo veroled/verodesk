@@ -2072,6 +2072,10 @@ remoteVideo.addEventListener("pointermove", (ev) => {
   if (pt) sendMouseFast({ type: "mouse_move", x: pt.x, y: pt.y });
 });
 
+// Traccia il clic destro asincrono (sincronizzazione appunti) per impedire che mouse_up parta prima di mouse_down
+// e lasci VK_RBUTTON bloccato DOWN nel kernel di Windows.
+let pendingRightClick = null;
+
 remoteVideo.addEventListener("pointerdown", (ev) => {
   if (viewOnlySession) return;
   if (pendingRemoteClipNeedsGesture && pendingRemoteClip) {
@@ -2083,18 +2087,31 @@ remoteVideo.addEventListener("pointerdown", (ev) => {
   if (!pt) return;
   lastTouchClickPt = pt;
   // Su tasto destro (es. incolla in PowerShell Windows), sincronizza prima gli appunti locali verso il PC remoto
+  // garantendo sempre l'ordine stretto mouse_down -> mouse_up anche su clic rapidi.
   if (ev.button === 2) {
+    const req = { downSent: false, upPt: null, cancelled: false };
+    pendingRightClick = req;
+    const emitRightDown = () => {
+      if (req.cancelled) return;
+      req.downSent = true;
+      sendControl({ type: "mouse_down", x: pt.x, y: pt.y, button: 2 });
+      if (req.upPt) {
+        sendControl({ type: "mouse_up", x: req.upPt.x, y: req.upPt.y, button: 2 });
+        if (pendingRightClick === req) pendingRightClick = null;
+      }
+    };
     syncLocalClipboardToRemote(false).then((synced) => {
+      if (req.cancelled) return;
       if (!synced) {
         const pendingInPage = getFreshInPageClip();
         if (pendingInPage && pendingInPage !== lastLocalClipSent) {
           lastLocalClipSent = pendingInPage;
           sendControl({ type: "clipboard_set", text: pendingInPage });
-          setTimeout(() => sendControl({ type: "mouse_down", x: pt.x, y: pt.y, button: ev.button }), 70);
+          setTimeout(emitRightDown, 70);
           return;
         }
       }
-      sendControl({ type: "mouse_down", x: pt.x, y: pt.y, button: ev.button });
+      emitRightDown();
     });
     return;
   }
@@ -2105,7 +2122,27 @@ remoteVideo.addEventListener("pointerup", (ev) => {
   if (viewOnlySession) return;
   ev.preventDefault();
   const pt = mapPointerToVideo(ev);
-  if (pt) sendControl({ type: "mouse_up", x: pt.x, y: pt.y, button: ev.button });
+  if (!pt) return;
+  if (ev.button === 2 && pendingRightClick) {
+    const req = pendingRightClick;
+    if (!req.downSent) {
+      req.upPt = pt;
+      return;
+    }
+    pendingRightClick = null;
+  }
+  sendControl({ type: "mouse_up", x: pt.x, y: pt.y, button: ev.button });
+});
+
+remoteVideo.addEventListener("pointercancel", () => {
+  if (pendingRightClick) {
+    if (pendingRightClick.downSent) {
+      sendControl({ type: "mouse_up", x: lastTouchClickPt.x, y: lastTouchClickPt.y, button: 2 });
+    } else {
+      pendingRightClick.cancelled = true;
+    }
+    pendingRightClick = null;
+  }
 });
 
 remoteVideo.addEventListener("contextmenu", (ev) => ev.preventDefault());
