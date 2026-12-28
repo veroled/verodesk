@@ -82,7 +82,7 @@ export function initCinemaAdPlayer({ container, summaryVideoEl, track }) {
         return v;
       }
       const img = document.createElement("img");
-      img.className = "cinema-img cinema-packshot";
+      img.className = "cinema-img";
       img.src = s.src;
       img.alt = s.headline || campaign?.brand || "Sponsor";
       img.decoding = "async";

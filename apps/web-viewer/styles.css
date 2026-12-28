@@ -1444,6 +1444,20 @@ h2 {
   border-radius: 999px;
   padding: 3px 9px;
   letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .cinema-stage .sponsor-vc7-pill {
+    font-size: 10px;
+    padding: 3px 7px;
+    letter-spacing: 0;
+  }
+
+  .cinema-stage .cinema-head {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
 }
 
 .sponsor-vc7-media {
@@ -1613,21 +1627,16 @@ h2 {
   pointer-events: auto;
 }
 
-.cinema-packshot {
-  padding: 14px 18px;
-  background: radial-gradient(circle at 50% 48%, #1a1f2b 0%, #050608 75%);
-}
-
 .cinema-img.ken-burns {
   animation: cinemaKenBurns 5s ease-out forwards;
 }
 
 @keyframes cinemaKenBurns {
   from {
-    transform: scale(0.96);
+    transform: scale(1);
   }
   to {
-    transform: scale(1.03);
+    transform: scale(1.05);
   }
 }
 
@@ -1715,8 +1724,8 @@ h2 {
 
 .summary-vc7-video {
   width: 156px;
-  height: 98px;
-  object-fit: cover;
+  height: auto;
+  aspect-ratio: 16 / 9;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: #050608;
@@ -1730,7 +1739,6 @@ h2 {
 
   .summary-vc7-video {
     width: 100%;
-    height: 150px;
   }
 }
 
